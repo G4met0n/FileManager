@@ -114,10 +114,9 @@ fun PowerToolsBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val single = items.singleOrNull()
-    ModalBottomSheet(
+    com.meatproxy.filemanager.ui.components.FmModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = FmColors.DialogSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -333,13 +332,12 @@ fun ConvertCompressSheet(
         return (value * mult).toLong()
     }
 
-    ModalBottomSheet(
+    com.meatproxy.filemanager.ui.components.FmModalBottomSheet(
         onDismissRequest = {
             activeJob?.cancel()
             onDismiss()
         },
         sheetState = sheetState,
-        containerColor = FmColors.DialogSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(

@@ -1,9 +1,8 @@
 package com.meatproxy.filemanager.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -20,10 +19,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,10 +35,11 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,14 +51,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meatproxy.filemanager.ui.motion.FmMotion
+import com.meatproxy.filemanager.ui.motion.SharedTransitionKeys
+import com.meatproxy.filemanager.ui.motion.fmSharedBounds
 import com.meatproxy.filemanager.ui.theme.FmColors
+import com.meatproxy.filemanager.ui.theme.FmMaterial
+import com.meatproxy.filemanager.ui.theme.GlassRole
+import com.meatproxy.filemanager.ui.theme.VisualStyle
+import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 enum class MainTab {
     RECENT,
@@ -67,8 +73,13 @@ enum class MainTab {
 
 /**
  * Floating bottom navigation pill (Recent / Browse) + separate circular Search button (§2).
- * Supports both tapping and smooth HyperOS-style horizontal swiping across the pill with
- * liquid-glass stretch and real-time bubble tracking.
+ *
+ * Upgraded with:
+ * - Single interruptible [Animatable] + [VelocityTracker] for genuine iOS velocity handoff
+ *   and mid-flight gesture/tap redirection.
+ * - GPU-composited `graphicsLayer { translationX; scaleX; scaleY }` (zero layout thrash).
+ * - [FmGlassSurface] adapting cleanly across Standard, Frosted Glass, Liquid Glass, and Performance Mode.
+ * - Shared-bounds Search morph anchor (`SharedTransitionKeys.SEARCH_CONTAINER`).
  */
 @Composable
 fun FloatingBottomNavigation(
@@ -78,28 +89,47 @@ fun FloatingBottomNavigation(
     onSearchClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = FmMotion.isReducedMotion
+
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = fadeIn(FmMotion.fadeSpec(160, reducedMotion)) + slideInVertically(
+            animationSpec = FmMotion.offsetSpec(FmMotion.Springs.ScreenPushOffset, reducedMotion),
+            initialOffsetY = { it / 2 }
+        ),
+        exit = fadeOut(FmMotion.fadeSpec(130, reducedMotion)) + slideOutVertically(
+            animationSpec = FmMotion.offsetSpec(FmMotion.Springs.ScreenPushOffset, reducedMotion),
+            targetOffsetY = { it / 2 }
+        ),
         modifier = modifier
     ) {
         val bgColor = FmColors.Background
         val isDark = FmColors.isDark
+        val isGlass = FmMaterial.current.effectiveStyle != VisualStyle.STANDARD
         val haptic = LocalHapticFeedback.current
+        val scope = rememberCoroutineScope()
         val latestSelectedTab by rememberUpdatedState(selectedTab)
         val latestOnSelectTab by rememberUpdatedState(onSelectTab)
+        val latestReducedMotion by rememberUpdatedState(reducedMotion)
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            bgColor.copy(alpha = 0.78f),
-                            bgColor.copy(alpha = 0.96f)
-                        )
+                        colors = if (isGlass) {
+                            listOf(
+                                Color.Transparent,
+                                bgColor.copy(alpha = 0.25f),
+                                bgColor.copy(alpha = 0.55f)
+                            )
+                        } else {
+                            listOf(
+                                Color.Transparent,
+                                bgColor.copy(alpha = 0.78f),
+                                bgColor.copy(alpha = 0.96f)
+                            )
+                        }
                     )
                 )
                 .navigationBarsPadding()
@@ -111,68 +141,101 @@ fun FloatingBottomNavigation(
                 horizontalArrangement = Arrangement.Center
             ) {
                 var isDragging by remember { mutableStateOf(false) }
-                var dragFraction by remember { mutableFloatStateOf(if (selectedTab == MainTab.RECENT) 0f else 1f) }
+                val bubbleAnim = remember {
+                    Animatable(if (selectedTab == MainTab.RECENT) 0f else 1f)
+                }
 
+                // Smoothly redirect from exact current position whenever selectedTab changes externally
                 val targetIndex = if (selectedTab == MainTab.RECENT) 0f else 1f
-                val settledFraction by animateFloatAsState(
-                    targetValue = targetIndex,
-                    animationSpec = spring(
-                        dampingRatio = 0.76f,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "nav_bubble"
-                )
-                val activeFraction = if (isDragging) dragFraction else settledFraction
+                LaunchedEffect(targetIndex, isDragging, reducedMotion) {
+                    if (!isDragging) {
+                        if (reducedMotion) {
+                            bubbleAnim.snapTo(targetIndex)
+                        } else {
+                            bubbleAnim.animateTo(
+                                targetValue = targetIndex,
+                                animationSpec = FmMotion.Springs.PillFluid
+                            )
+                        }
+                    }
+                }
 
                 val dragScaleX by animateFloatAsState(
-                    targetValue = if (isDragging) 1.09f else 1f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    targetValue = if (isDragging && !reducedMotion) 1.07f else 1f,
+                    animationSpec = FmMotion.floatSpec(FmMotion.Springs.SnappyControl, reducedMotion),
                     label = "drag_scale_x"
                 )
                 val dragScaleY by animateFloatAsState(
-                    targetValue = if (isDragging) 1.07f else 1f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    targetValue = if (isDragging && !reducedMotion) 1.05f else 1f,
+                    animationSpec = FmMotion.floatSpec(FmMotion.Springs.SnappyControl, reducedMotion),
                     label = "drag_scale_y"
                 )
-                val midSlide = 1f - abs(activeFraction - 0.5f) * 2f
-                val bubbleScaleX = dragScaleX + midSlide * 0.06f
-                val bubbleScaleY = dragScaleY - (if (isDragging) 0f else midSlide * 0.04f)
 
-                androidx.compose.material3.Surface(
+                val activeFraction = bubbleAnim.value.coerceIn(0f, 1f)
+
+                FmGlassSurface(
                     shape = RoundedCornerShape(29.dp),
-                    color = FmColors.BottomNavBg,
-                    shadowElevation = if (isDark) 0.dp else 10.dp
+                    role = GlassRole.FLOATING_CHROME,
+                    reactiveSheen = true
                 ) {
                     BoxWithConstraints(
                         modifier = Modifier
                             .width(220.dp)
                             .height(58.dp)
-                            .clip(RoundedCornerShape(29.dp))
-                            .border(1.dp, FmColors.BottomNavBorder, RoundedCornerShape(29.dp))
                             .padding(4.dp)
                             .pointerInput(Unit) {
                                 val segPx = (size.width / 2f).coerceAtLeast(1f)
+                                val velocityTracker = VelocityTracker()
                                 detectHorizontalDragGestures(
                                     onDragStart = { startOffset ->
+                                        velocityTracker.resetTracking()
                                         isDragging = true
                                         val startFrac = ((startOffset.x - segPx * 0.5f) / segPx).coerceIn(0f, 1f)
-                                        dragFraction = startFrac
+                                        scope.launch { bubbleAnim.snapTo(startFrac) }
                                     },
                                     onDragEnd = {
-                                        val target = if (dragFraction >= 0.5f) MainTab.BROWSE else MainTab.RECENT
+                                        val velPxPerSec = velocityTracker.calculateVelocity().x
+                                        val velFraction = (velPxPerSec / segPx).coerceIn(-10f, 10f)
+                                        val projected = (bubbleAnim.value + velFraction * 0.08f)
+                                        val targetTab = if (projected >= 0.5f) MainTab.BROWSE else MainTab.RECENT
+                                        val targetFloat = if (targetTab == MainTab.RECENT) 0f else 1f
                                         isDragging = false
-                                        if (target != latestSelectedTab) {
-                                            latestOnSelectTab(target)
+                                        if (targetTab != latestSelectedTab) {
+                                            latestOnSelectTab(targetTab)
+                                        }
+                                        scope.launch {
+                                            if (latestReducedMotion) {
+                                                bubbleAnim.snapTo(targetFloat)
+                                            } else {
+                                                bubbleAnim.animateTo(
+                                                    targetValue = targetFloat,
+                                                    initialVelocity = velFraction,
+                                                    animationSpec = FmMotion.Springs.PillFluid
+                                                )
+                                            }
                                         }
                                     },
                                     onDragCancel = {
                                         isDragging = false
+                                        val targetFloat = if (latestSelectedTab == MainTab.RECENT) 0f else 1f
+                                        scope.launch {
+                                            if (latestReducedMotion) {
+                                                bubbleAnim.snapTo(targetFloat)
+                                            } else {
+                                                bubbleAnim.animateTo(
+                                                    targetValue = targetFloat,
+                                                    animationSpec = FmMotion.Springs.PillFluid
+                                                )
+                                            }
+                                        }
                                     },
                                     onHorizontalDrag = { change, dragAmount ->
                                         change.consume()
-                                        val prevTab = if (dragFraction >= 0.5f) MainTab.BROWSE else MainTab.RECENT
-                                        dragFraction = (dragFraction + dragAmount / segPx).coerceIn(0f, 1f)
-                                        val nextTab = if (dragFraction >= 0.5f) MainTab.BROWSE else MainTab.RECENT
+                                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                        val prevTab = if (bubbleAnim.value >= 0.5f) MainTab.BROWSE else MainTab.RECENT
+                                        val nextFrac = (bubbleAnim.value + dragAmount / segPx).coerceIn(0f, 1f)
+                                        scope.launch { bubbleAnim.snapTo(nextFrac) }
+                                        val nextTab = if (nextFrac >= 0.5f) MainTab.BROWSE else MainTab.RECENT
                                         if (nextTab != prevTab) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             latestOnSelectTab(nextTab)
@@ -184,27 +247,30 @@ fun FloatingBottomNavigation(
                         val segmentWidth = maxWidth / 2
                         val segmentWidthPx = constraints.maxWidth / 2f
 
+                        // GPU-composited sliding selection bubble
                         Box(
                             modifier = Modifier
-                                .offset { IntOffset((activeFraction * segmentWidthPx).roundToInt(), 0) }
                                 .width(segmentWidth)
                                 .fillMaxHeight()
                                 .graphicsLayer {
-                                    scaleX = bubbleScaleX
-                                    scaleY = bubbleScaleY
+                                    val frac = bubbleAnim.value.coerceIn(0f, 1f)
+                                    val midSlide = 1f - abs(frac - 0.5f) * 2f
+                                    translationX = frac * segmentWidthPx
+                                    scaleX = if (reducedMotion) 1f else dragScaleX + midSlide * 0.05f
+                                    scaleY = if (reducedMotion) 1f else dragScaleY - (if (isDragging) 0f else midSlide * 0.03f)
                                 }
                                 .clip(RoundedCornerShape(25.dp))
                                 .background(
                                     Brush.verticalGradient(
                                         colors = if (isDragging) {
                                             listOf(
-                                                FmColors.BottomNavSelected.copy(alpha = if (isDark) 0.92f else 0.96f),
-                                                FmColors.BottomNavSelected.copy(alpha = if (isDark) 0.78f else 0.88f)
+                                                FmColors.BottomNavSelected.copy(alpha = if (isDark) 0.90f else 0.96f),
+                                                FmColors.BottomNavSelected.copy(alpha = if (isDark) 0.76f else 0.88f)
                                             )
                                         } else {
                                             listOf(
-                                                FmColors.BottomNavSelected.copy(alpha = 1f),
-                                                FmColors.BottomNavSelected.copy(alpha = 0.94f)
+                                                FmColors.BottomNavSelected.copy(alpha = if (isGlass) 0.86f else 1f),
+                                                FmColors.BottomNavSelected.copy(alpha = if (isGlass) 0.76f else 0.94f)
                                             )
                                         }
                                     )
@@ -220,7 +286,11 @@ fun FloatingBottomNavigation(
                                 )
                         )
 
-                        Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight()
+                        ) {
                             BottomNavSegment(
                                 icon = Icons.Filled.Schedule,
                                 label = "Recent",
@@ -241,17 +311,24 @@ fun FloatingBottomNavigation(
 
                 Spacer(modifier = Modifier.width(14.dp))
 
-                androidx.compose.material3.Surface(
+                val searchInteraction = remember { MutableInteractionSource() }
+                FmGlassSurface(
                     shape = CircleShape,
-                    color = FmColors.BottomNavBg,
-                    shadowElevation = if (isDark) 0.dp else 10.dp
+                    role = GlassRole.FLOATING_CHROME,
+                    reactiveSheen = true,
+                    modifier = Modifier
+                        .fmSharedBounds(SharedTransitionKeys.SEARCH_CONTAINER)
+                        .pressScale(searchInteraction, pressedScale = 0.92f)
+                        .size(56.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, FmColors.BottomNavBorder, CircleShape)
-                            .clickable(onClick = onSearchClick),
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = searchInteraction,
+                                indication = null,
+                                onClick = onSearchClick
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

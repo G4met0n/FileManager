@@ -22,6 +22,7 @@ import com.meatproxy.filemanager.data.model.SourceFolder
 import com.meatproxy.filemanager.data.model.ViewMode
 import com.meatproxy.filemanager.data.util.FileFormatters
 import com.meatproxy.filemanager.ui.theme.ThemeMode
+import com.meatproxy.filemanager.ui.theme.VisualStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -52,6 +53,12 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
 
     val themeMode: StateFlow<ThemeMode> = prefs.themeMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
+
+    val visualStyle: StateFlow<VisualStyle> = prefs.visualStyle
+        .stateIn(viewModelScope, SharingStarted.Eagerly, VisualStyle.STANDARD)
+
+    val performanceMode: StateFlow<Boolean> = prefs.performanceMode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val displaySettings: StateFlow<DisplaySettings> = prefs.displaySettings
         .stateIn(viewModelScope, SharingStarted.Eagerly, DisplaySettings())
@@ -518,6 +525,14 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     // Settings setters
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
         prefs.setThemeMode(mode)
+    }
+
+    fun setVisualStyle(style: VisualStyle) = viewModelScope.launch {
+        prefs.setVisualStyle(style)
+    }
+
+    fun setPerformanceMode(enabled: Boolean) = viewModelScope.launch {
+        prefs.setPerformanceMode(enabled)
     }
 
     fun setHideSystemAndAppFiles(enabled: Boolean) = viewModelScope.launch {

@@ -1,6 +1,7 @@
 package com.meatproxy.filemanager.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -61,12 +63,18 @@ import com.meatproxy.filemanager.data.model.SourceFolder
 import com.meatproxy.filemanager.data.model.SourceKind
 import com.meatproxy.filemanager.ui.components.ActivePopup
 import com.meatproxy.filemanager.ui.components.AnimatedPopupOverlay
+import com.meatproxy.filemanager.ui.components.FmCardContainer
 import com.meatproxy.filemanager.ui.components.HyperOsTopBar
 import com.meatproxy.filemanager.ui.components.LargePageTitle
 import com.meatproxy.filemanager.ui.components.OverflowKebabContent
 import com.meatproxy.filemanager.ui.components.ToolbarCircleButton
 import com.meatproxy.filemanager.ui.components.pressScale
+import com.meatproxy.filemanager.ui.motion.SharedTransitionKeys
+import com.meatproxy.filemanager.ui.motion.fmSharedElement
+import com.meatproxy.filemanager.ui.motion.rememberScrollCollapseFraction
 import com.meatproxy.filemanager.ui.theme.FmColors
+import com.meatproxy.filemanager.ui.theme.FmMaterial
+import com.meatproxy.filemanager.ui.theme.VisualStyle
 
 @Composable
 fun BrowseScreen(
@@ -99,11 +107,7 @@ fun BrowseScreen(
 ) {
     val listState = rememberLazyListState()
     var activePopup by remember { mutableStateOf(ActivePopup.NONE) }
-
-    val collapseFractionProvider: () -> Float = {
-        if (listState.firstVisibleItemIndex > 0) 1f
-        else (listState.firstVisibleItemScrollOffset / 120f).coerceIn(0f, 1f)
-    }
+    val collapseFractionProvider = rememberScrollCollapseFraction(listState)
 
     Box(
         modifier = Modifier
@@ -145,6 +149,7 @@ fun BrowseScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CategoryTile(
                                 title = "Docs",
+                                sharedKey = SharedTransitionKeys.browseCategory(FileCategory.DOCS.name),
                                 icon = Icons.Filled.Description,
                                 tileColor = FmColors.CategoryDocs,
                                 onClick = { onOpenCategory(FileCategory.DOCS) },
@@ -152,6 +157,7 @@ fun BrowseScreen(
                             )
                             CategoryTile(
                                 title = "Images",
+                                sharedKey = SharedTransitionKeys.browseCategory(FileCategory.IMAGES.name),
                                 icon = Icons.Filled.Image,
                                 tileColor = FmColors.CategoryImages,
                                 onClick = { onOpenCategory(FileCategory.IMAGES) },
@@ -161,6 +167,7 @@ fun BrowseScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CategoryTile(
                                 title = "Videos",
+                                sharedKey = SharedTransitionKeys.browseCategory(FileCategory.VIDEOS.name),
                                 icon = Icons.Filled.Videocam,
                                 tileColor = FmColors.CategoryVideos,
                                 onClick = { onOpenCategory(FileCategory.VIDEOS) },
@@ -168,6 +175,7 @@ fun BrowseScreen(
                             )
                             CategoryTile(
                                 title = "Music",
+                                sharedKey = SharedTransitionKeys.browseCategory(FileCategory.MUSIC.name),
                                 icon = Icons.Filled.MusicNote,
                                 tileColor = FmColors.CategoryMusic,
                                 onClick = { onOpenCategory(FileCategory.MUSIC) },
@@ -177,6 +185,7 @@ fun BrowseScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CategoryTile(
                                 title = "Archives",
+                                sharedKey = SharedTransitionKeys.browseCategory(FileCategory.ARCHIVES.name),
                                 icon = Icons.Filled.FolderZip,
                                 tileColor = FmColors.CategoryArchives,
                                 onClick = { onOpenCategory(FileCategory.ARCHIVES) },
@@ -184,6 +193,7 @@ fun BrowseScreen(
                             )
                             CategoryTile(
                                 title = "APKs",
+                                sharedKey = SharedTransitionKeys.browseCategory(FileCategory.APKS.name),
                                 icon = Icons.Filled.Android,
                                 tileColor = FmColors.CategoryApks,
                                 onClick = { onOpenCategory(FileCategory.APKS) },
@@ -196,21 +206,22 @@ fun BrowseScreen(
                 item { Spacer(modifier = Modifier.height(14.dp)) }
 
                 item(key = "group_a") {
-                    Column(
+                    FmCardContainer(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(FmColors.SurfaceCard)
+                            .padding(horizontal = 18.dp),
+                        cornerRadius = 18.dp
                     ) {
                         BrowseSimpleRow(
                             icon = Icons.Outlined.Download,
                             title = "Downloads",
+                            sharedKey = SharedTransitionKeys.browseCollection("DOWNLOADS"),
                             onClick = onOpenDownloads
                         )
                         BrowseSimpleRow(
                             icon = Icons.Outlined.FavoriteBorder,
                             title = "Favorites",
+                            sharedKey = SharedTransitionKeys.browseCollection("FAVORITES"),
                             onClick = onOpenFavorites
                         )
                     }
@@ -219,16 +230,16 @@ fun BrowseScreen(
                 item { Spacer(modifier = Modifier.height(12.dp)) }
 
                 item(key = "group_b") {
-                    Column(
+                    FmCardContainer(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(FmColors.SurfaceCard)
+                            .padding(horizontal = 18.dp),
+                        cornerRadius = 18.dp
                     ) {
                         BrowseSimpleRow(
                             icon = Icons.Outlined.Smartphone,
                             title = "My phone",
+                            sharedKey = SharedTransitionKeys.browseCollection("MY_PHONE"),
                             onClick = onOpenMyPhone
                         )
                     }
@@ -247,12 +258,11 @@ fun BrowseScreen(
                 }
 
                 item(key = "tools_card") {
-                    Column(
+                    FmCardContainer(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(FmColors.SurfaceCard)
+                            .padding(horizontal = 18.dp),
+                        cornerRadius = 18.dp
                     ) {
                         BrowseSimpleRow(
                             icon = Icons.Outlined.DonutLarge,
@@ -285,12 +295,11 @@ fun BrowseScreen(
 
                 if (sources.isNotEmpty()) {
                     item(key = "sources_card") {
-                        Column(
+                        FmCardContainer(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(FmColors.SurfaceCard)
+                                .padding(horizontal = 18.dp),
+                            cornerRadius = 18.dp
                         ) {
                             sources.forEach { source ->
                                 SourceRow(
@@ -306,12 +315,11 @@ fun BrowseScreen(
 
                 // GitHub (always accessible for public & private repos)
                 item(key = "github_source_card") {
-                    Column(
+                    FmCardContainer(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(FmColors.SurfaceCard)
+                            .padding(horizontal = 18.dp),
+                        cornerRadius = 18.dp
                     ) {
                         ShizukuStatusRow(
                             title = "GitHub",
@@ -328,12 +336,11 @@ fun BrowseScreen(
 
                     item(key = "cloud_mounts_card") {
                         var mountsExpanded by remember { mutableStateOf(true) }
-                        Column(
+                        FmCardContainer(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(FmColors.SurfaceCard)
+                                .padding(horizontal = 18.dp),
+                            cornerRadius = 18.dp
                         ) {
                             CollapsibleSourceHeaderRow(
                                 title = "Cloud & Servers",
@@ -367,12 +374,11 @@ fun BrowseScreen(
                     item(key = "saf_sources_spacer") { Spacer(modifier = Modifier.height(12.dp)) }
 
                     item(key = "external_sources_card") {
-                        Column(
+                        FmCardContainer(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(FmColors.SurfaceCard)
+                                .padding(horizontal = 18.dp),
+                            cornerRadius = 18.dp
                         ) {
                             connectedSafFolders.forEach { ext ->
                                 ExternalSourceRow(
@@ -394,12 +400,11 @@ fun BrowseScreen(
                     item(key = "shizuku_sources_card") {
                         var shizukuExpanded by remember { mutableStateOf(false) }
                         val modeLabel = if (shizukuUid == 0) "Root" else "Shell"
-                        Column(
+                        FmCardContainer(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(FmColors.SurfaceCard)
+                                .padding(horizontal = 18.dp),
+                            cornerRadius = 18.dp
                         ) {
                             CollapsibleSourceHeaderRow(
                                 title = "Shizuku",
@@ -440,18 +445,30 @@ fun BrowseScreen(
 @Composable
 private fun CategoryTile(
     title: String,
+    sharedKey: String,
     icon: ImageVector,
     tileColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val material = FmMaterial.current
+    val shape = RoundedCornerShape(18.dp)
     Row(
         modifier = modifier
             .pressScale(interactionSource, pressedScale = 0.96f)
             .height(60.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(FmColors.SurfaceCard)
+            .clip(shape)
+            .background(material.cardContainerColor)
+            .let { m ->
+                if (material.effectiveStyle != VisualStyle.STANDARD) {
+                    m.border(
+                        width = 0.75.dp,
+                        brush = Brush.verticalGradient(listOf(material.cardBorderTop, material.cardBorderBottom)),
+                        shape = shape
+                    )
+                } else m
+            }
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -477,7 +494,8 @@ private fun CategoryTile(
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fmSharedElement(sharedKey)
         )
     }
 }
@@ -486,13 +504,16 @@ private fun CategoryTile(
 private fun BrowseSimpleRow(
     icon: ImageVector,
     title: String,
+    sharedKey: String? = null,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .pressScale(interactionSource, pressedScale = 0.985f)
             .height(58.dp)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -507,7 +528,9 @@ private fun BrowseSimpleRow(
             text = title,
             color = FmColors.TextPrimary,
             fontSize = 16.sp,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .let { if (sharedKey != null) it.fmSharedElement(sharedKey) else it },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -533,12 +556,14 @@ private fun SourceRow(
         SourceKind.TRANSFERS -> FmColors.SourceGeneric to Icons.Outlined.SwapHoriz
         SourceKind.GENERIC -> FmColors.SourceGeneric to Icons.Outlined.Folder
     }
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .pressScale(interactionSource, pressedScale = 0.985f)
             .height(58.dp)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

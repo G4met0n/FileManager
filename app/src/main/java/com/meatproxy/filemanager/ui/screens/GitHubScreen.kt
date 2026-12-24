@@ -332,9 +332,8 @@ fun GitHubScreen(
         var verifying by remember { mutableStateOf(false) }
         var errMsg by remember { mutableStateOf<String?>(null) }
 
-        ModalBottomSheet(
-            onDismissRequest = { showTokenSheet = false },
-            containerColor = FmColors.DialogSurface
+        com.meatproxy.filemanager.ui.components.FmModalBottomSheet(
+            onDismissRequest = { showTokenSheet = false }
         ) {
             Column(
                 modifier = Modifier
@@ -395,9 +394,8 @@ fun GitHubScreen(
         var isPrivate by remember { mutableStateOf(false) }
         var creating by remember { mutableStateOf(false) }
 
-        ModalBottomSheet(
-            onDismissRequest = { showCreateRepoSheet = false },
-            containerColor = FmColors.DialogSurface
+        com.meatproxy.filemanager.ui.components.FmModalBottomSheet(
+            onDismissRequest = { showCreateRepoSheet = false }
         ) {
             Column(
                 modifier = Modifier

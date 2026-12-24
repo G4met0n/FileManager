@@ -13,8 +13,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,10 @@ import com.meatproxy.filemanager.ui.components.FloatingBottomNavigation
 import com.meatproxy.filemanager.ui.components.FloatingSelectionOverlay
 import com.meatproxy.filemanager.ui.components.MainTab
 import com.meatproxy.filemanager.ui.components.TextInputModalDialog
+import com.meatproxy.filemanager.ui.motion.FmMotion
+import com.meatproxy.filemanager.ui.motion.InteractiveBackContainer
+import com.meatproxy.filemanager.ui.motion.LocalNavAnimatedVisibilityScope
+import com.meatproxy.filemanager.ui.motion.LocalSharedTransitionScope
 import com.meatproxy.filemanager.ui.screens.BrowseScreen
 import com.meatproxy.filemanager.ui.screens.CategoryAndCollectionScreen
 import com.meatproxy.filemanager.ui.screens.CollectionMode
@@ -66,7 +71,10 @@ import com.meatproxy.filemanager.ui.screens.SourceScreen
 import com.meatproxy.filemanager.ui.screens.toCollectionMode
 import com.meatproxy.filemanager.ui.theme.FileManagerTheme
 import com.meatproxy.filemanager.ui.theme.FmColors
+import com.meatproxy.filemanager.ui.theme.LocalHazeState
 import com.meatproxy.filemanager.ui.theme.resolveIsDarkTheme
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -105,6 +113,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val visualStyle by viewModel.visualStyle.collectAsStateWithLifecycle()
+            val performanceMode by viewModel.performanceMode.collectAsStateWithLifecycle()
             val isDark = resolveIsDarkTheme(themeMode)
 
             LaunchedEffect(isDark) {
@@ -128,7 +138,11 @@ class MainActivity : ComponentActivity() {
             }
 
             val oauthRedirectUri by pendingOAuthUri.collectAsStateWithLifecycle()
-            FileManagerTheme(themeMode = themeMode) {
+            FileManagerTheme(
+                themeMode = themeMode,
+                visualStyle = visualStyle,
+                performanceMode = performanceMode
+            ) {
                 FileManagerRoot(
                     viewModel = viewModel,
                     pendingOAuthRedirectUri = oauthRedirectUri,
@@ -157,6 +171,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun FileManagerRoot(
     viewModel: FileManagerViewModel,
@@ -302,107 +317,176 @@ private fun FileManagerRoot(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FmColors.Background)
-    ) {
-        NavHost(
-            navController = navController,
-            startDestination = Routes.RECENT,
-            enterTransition = {
-                slideInHorizontally(
-                    initialOffsetX = { it },
-                    animationSpec = tween(320, easing = FastOutSlowInEasing)
-                ) + fadeIn(tween(220))
-            },
-            exitTransition = {
-                slideOutHorizontally(
-                    targetOffsetX = { -(it * 0.22f).toInt() },
-                    animationSpec = tween(320, easing = FastOutSlowInEasing)
-                ) + fadeOut(tween(240))
-            },
-            popEnterTransition = {
-                slideInHorizontally(
-                    initialOffsetX = { -(it * 0.22f).toInt() },
-                    animationSpec = tween(280, easing = FastOutSlowInEasing)
-                ) + fadeIn(tween(200))
-            },
-            popExitTransition = {
-                slideOutHorizontally(
-                    targetOffsetX = { it },
-                    animationSpec = tween(280, easing = FastOutSlowInEasing)
-                ) + fadeOut(tween(200))
-            }
+    val reducedMotion = FmMotion.isReducedMotion
+    val rootHazeState = remember { HazeState() }
+
+    @Suppress("EXPERIMENTAL_API_USAGE")
+    SharedTransitionLayout {
+        CompositionLocalProvider(
+            LocalSharedTransitionScope provides this,
+            LocalHazeState provides rootHazeState
         ) {
-            composable(
-                route = Routes.RECENT,
-                enterTransition = {
-                    if (initialState.destination.route == Routes.BROWSE) {
-                        slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(280, easing = FastOutSlowInEasing)) + fadeIn(tween(220))
-                    } else {
-                        fadeIn(tween(200))
-                    }
-                },
-                exitTransition = {
-                    if (targetState.destination.route == Routes.BROWSE) {
-                        slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(280, easing = FastOutSlowInEasing)) + fadeOut(tween(200))
-                    } else {
-                        slideOutHorizontally(targetOffsetX = { -(it * 0.22f).toInt() }, animationSpec = tween(320, easing = FastOutSlowInEasing)) + fadeOut(tween(240))
-                    }
-                }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(FmColors.Background)
             ) {
-                val recentGroups by viewModel.recentGroups.collectAsStateWithLifecycle()
-                val recentViewMode by viewModel.recentViewMode.collectAsStateWithLifecycle()
-                val recentGroupBy by viewModel.recentGroupBy.collectAsStateWithLifecycle()
-                val isRecentLoading by viewModel.isRecentLoading.collectAsStateWithLifecycle()
-                val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-                val hasPermission by viewModel.hasPermission.collectAsStateWithLifecycle()
-
-                RecentScreen(
-                    groups = recentGroups,
-                    viewMode = recentViewMode,
-                    groupBy = recentGroupBy,
-                    isLoading = isRecentLoading,
-                    isRefreshing = isRefreshing,
-                    hasPermission = hasPermission,
-                    selectedPaths = selectedPaths,
-                    onRequestPermission = requestStorageAccess,
-                    onRefresh = { viewModel.pullRefreshRecent() },
-                    onSelectViewMode = { viewModel.setRecentViewMode(it) },
-                    onSelectGroupBy = { viewModel.setRecentGroupBy(it) },
-                    onOpenFile = { viewModel.openFile(it) },
-                    onToggleSelect = { viewModel.toggleSelection(it) },
-                    onSelectPaths = { viewModel.selectPaths(it) },
-                    onDeselectPaths = { viewModel.deselectPaths(it) },
-                    onReplaceSelection = { viewModel.replaceSelection(it) },
-                    onClearSelection = { viewModel.clearSelection() },
-                    onOpenFolder = { folderPath ->
-                        viewModel.loadFolder(folderPath)
-                        navController.navigate(Routes.MY_PHONE)
+                NavHost(
+                    navController = navController,
+                    startDestination = Routes.RECENT,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .haze(state = rootHazeState),
+                    enterTransition = {
+                        if (reducedMotion) {
+                            fadeIn(FmMotion.fadeSpec(90, true))
+                        } else {
+                            slideInHorizontally(
+                                initialOffsetX = { it },
+                                animationSpec = FmMotion.Springs.ScreenPushOffset
+                            ) + fadeIn(FmMotion.fadeSpec(160, false))
+                        }
                     },
-                    onOpenRecentlyDeleted = navigateToRecentlyDeleted,
-                    onOpenSettings = navigateToSettings
-                )
-            }
+                    exitTransition = {
+                        if (reducedMotion) {
+                            fadeOut(FmMotion.fadeSpec(90, true))
+                        } else {
+                            slideOutHorizontally(
+                                targetOffsetX = { -(it * 0.20f).toInt() },
+                                animationSpec = FmMotion.Springs.ScreenPushOffset
+                            ) + scaleOut(
+                                targetScale = 0.95f,
+                                animationSpec = FmMotion.Springs.ScreenPush
+                            ) + fadeOut(FmMotion.fadeSpec(180, false))
+                        }
+                    },
+                    popEnterTransition = {
+                        if (reducedMotion) {
+                            fadeIn(FmMotion.fadeSpec(90, true))
+                        } else {
+                            slideInHorizontally(
+                                initialOffsetX = { -(it * 0.20f).toInt() },
+                                animationSpec = FmMotion.Springs.ScreenPushOffset
+                            ) + scaleIn(
+                                initialScale = 0.95f,
+                                animationSpec = FmMotion.Springs.ScreenPush
+                            ) + fadeIn(FmMotion.fadeSpec(160, false))
+                        }
+                    },
+                    popExitTransition = {
+                        if (reducedMotion) {
+                            fadeOut(FmMotion.fadeSpec(90, true))
+                        } else {
+                            slideOutHorizontally(
+                                targetOffsetX = { it },
+                                animationSpec = FmMotion.Springs.ScreenPushOffset
+                            ) + fadeOut(FmMotion.fadeSpec(160, false))
+                        }
+                    }
+                ) {
+                    composable(
+                        route = Routes.RECENT,
+                        enterTransition = {
+                            if (reducedMotion) {
+                                fadeIn(FmMotion.fadeSpec(90, true))
+                            } else if (initialState.destination.route == Routes.BROWSE) {
+                                slideInHorizontally(
+                                    initialOffsetX = { -it },
+                                    animationSpec = FmMotion.Springs.ScreenPushOffset
+                                ) + fadeIn(FmMotion.fadeSpec(160, false))
+                            } else {
+                                fadeIn(FmMotion.fadeSpec(160, false))
+                            }
+                        },
+                        exitTransition = {
+                            if (reducedMotion) {
+                                fadeOut(FmMotion.fadeSpec(90, true))
+                            } else if (targetState.destination.route == Routes.BROWSE) {
+                                slideOutHorizontally(
+                                    targetOffsetX = { -it },
+                                    animationSpec = FmMotion.Springs.ScreenPushOffset
+                                ) + fadeOut(FmMotion.fadeSpec(150, false))
+                            } else {
+                                slideOutHorizontally(
+                                    targetOffsetX = { -(it * 0.20f).toInt() },
+                                    animationSpec = FmMotion.Springs.ScreenPushOffset
+                                ) + scaleOut(
+                                    targetScale = 0.95f,
+                                    animationSpec = FmMotion.Springs.ScreenPush
+                                ) + fadeOut(FmMotion.fadeSpec(180, false))
+                            }
+                        }
+                    ) {
+                        CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+                            val recentGroups by viewModel.recentGroups.collectAsStateWithLifecycle()
+                            val recentViewMode by viewModel.recentViewMode.collectAsStateWithLifecycle()
+                            val recentGroupBy by viewModel.recentGroupBy.collectAsStateWithLifecycle()
+                            val isRecentLoading by viewModel.isRecentLoading.collectAsStateWithLifecycle()
+                            val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+                            val hasPermission by viewModel.hasPermission.collectAsStateWithLifecycle()
 
-            composable(
-                route = Routes.BROWSE,
-                enterTransition = {
-                    if (initialState.destination.route == Routes.RECENT) {
-                        slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(280, easing = FastOutSlowInEasing)) + fadeIn(tween(220))
-                    } else {
-                        fadeIn(tween(200))
+                            RecentScreen(
+                                groups = recentGroups,
+                                viewMode = recentViewMode,
+                                groupBy = recentGroupBy,
+                                isLoading = isRecentLoading,
+                                isRefreshing = isRefreshing,
+                                hasPermission = hasPermission,
+                                selectedPaths = selectedPaths,
+                                onRequestPermission = requestStorageAccess,
+                                onRefresh = { viewModel.pullRefreshRecent() },
+                                onSelectViewMode = { viewModel.setRecentViewMode(it) },
+                                onSelectGroupBy = { viewModel.setRecentGroupBy(it) },
+                                onOpenFile = { viewModel.openFile(it) },
+                                onToggleSelect = { viewModel.toggleSelection(it) },
+                                onSelectPaths = { viewModel.selectPaths(it) },
+                                onDeselectPaths = { viewModel.deselectPaths(it) },
+                                onReplaceSelection = { viewModel.replaceSelection(it) },
+                                onClearSelection = { viewModel.clearSelection() },
+                                onOpenFolder = { folderPath ->
+                                    viewModel.loadFolder(folderPath)
+                                    navController.navigate(Routes.MY_PHONE)
+                                },
+                                onOpenRecentlyDeleted = navigateToRecentlyDeleted,
+                                onOpenSettings = navigateToSettings
+                            )
+                        }
                     }
-                },
-                exitTransition = {
-                    if (targetState.destination.route == Routes.RECENT) {
-                        slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(280, easing = FastOutSlowInEasing)) + fadeOut(tween(200))
-                    } else {
-                        slideOutHorizontally(targetOffsetX = { -(it * 0.22f).toInt() }, animationSpec = tween(320, easing = FastOutSlowInEasing)) + fadeOut(tween(240))
-                    }
-                }
-            ) {
+
+                    composable(
+                        route = Routes.BROWSE,
+                        enterTransition = {
+                            if (reducedMotion) {
+                                fadeIn(FmMotion.fadeSpec(90, true))
+                            } else if (initialState.destination.route == Routes.RECENT) {
+                                slideInHorizontally(
+                                    initialOffsetX = { it },
+                                    animationSpec = FmMotion.Springs.ScreenPushOffset
+                                ) + fadeIn(FmMotion.fadeSpec(160, false))
+                            } else {
+                                fadeIn(FmMotion.fadeSpec(160, false))
+                            }
+                        },
+                        exitTransition = {
+                            if (reducedMotion) {
+                                fadeOut(FmMotion.fadeSpec(90, true))
+                            } else if (targetState.destination.route == Routes.RECENT) {
+                                slideOutHorizontally(
+                                    targetOffsetX = { it },
+                                    animationSpec = FmMotion.Springs.ScreenPushOffset
+                                ) + fadeOut(FmMotion.fadeSpec(150, false))
+                            } else {
+                                slideOutHorizontally(
+                                    targetOffsetX = { -(it * 0.20f).toInt() },
+                                    animationSpec = FmMotion.Springs.ScreenPushOffset
+                                ) + scaleOut(
+                                    targetScale = 0.95f,
+                                    animationSpec = FmMotion.Springs.ScreenPush
+                                ) + fadeOut(FmMotion.fadeSpec(180, false))
+                            }
+                        }
+                    ) {
+                        CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
                 val sources by viewModel.sources.collectAsStateWithLifecycle()
                 val externalSources by viewModel.externalSources.collectAsStateWithLifecycle()
                 val googleDriveAccounts by viewModel.googleDriveAccounts.collectAsStateWithLifecycle()
@@ -488,85 +572,107 @@ private fun FileManagerRoot(
                     onOpenRecentlyDeleted = navigateToRecentlyDeleted,
                     onOpenSettings = navigateToSettings
                 )
+                        }
             }
 
             composable(
                 route = Routes.SEARCH,
                 enterTransition = {
-                    scaleIn(initialScale = 0.94f, animationSpec = tween(240, easing = FastOutSlowInEasing)) +
-                        fadeIn(tween(220))
+                    if (reducedMotion) {
+                        fadeIn(FmMotion.fadeSpec(90, true))
+                    } else {
+                        scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = FmMotion.Springs.ContainerMorph
+                        ) + fadeIn(FmMotion.fadeSpec(160, false))
+                    }
                 },
                 exitTransition = {
-                    scaleOut(targetScale = 0.95f, animationSpec = tween(200)) +
-                        fadeOut(tween(180))
+                    if (reducedMotion) {
+                        fadeOut(FmMotion.fadeSpec(90, true))
+                    } else {
+                        scaleOut(
+                            targetScale = 0.95f,
+                            animationSpec = FmMotion.Springs.SnappyControl
+                        ) + fadeOut(FmMotion.fadeSpec(140, false))
+                    }
                 },
-                popEnterTransition = { fadeIn(tween(200)) },
+                popEnterTransition = { fadeIn(FmMotion.fadeSpec(150, reducedMotion)) },
                 popExitTransition = {
-                    scaleOut(targetScale = 0.94f, animationSpec = tween(200, easing = FastOutSlowInEasing)) +
-                        fadeOut(tween(180))
+                    if (reducedMotion) {
+                        fadeOut(FmMotion.fadeSpec(90, true))
+                    } else {
+                        scaleOut(
+                            targetScale = 0.94f,
+                            animationSpec = FmMotion.Springs.SnappyControl
+                        ) + fadeOut(FmMotion.fadeSpec(140, false))
+                    }
                 }
             ) {
-                val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-                val searchCategory by viewModel.searchCategory.collectAsStateWithLifecycle()
-                val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
-                val searchFoldersOnly by viewModel.searchFoldersOnly.collectAsStateWithLifecycle()
-                val searchInsideFiles by viewModel.searchInsideFiles.collectAsStateWithLifecycle()
-                val searchUseRegex by viewModel.searchUseRegex.collectAsStateWithLifecycle()
-                val searchRegexError by viewModel.searchRegexError.collectAsStateWithLifecycle()
-                val sources by viewModel.sources.collectAsStateWithLifecycle()
-                val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
-                val contentSearchResults by viewModel.contentSearchResults.collectAsStateWithLifecycle()
-                val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+                    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+                    val searchCategory by viewModel.searchCategory.collectAsStateWithLifecycle()
+                    val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
+                    val searchFoldersOnly by viewModel.searchFoldersOnly.collectAsStateWithLifecycle()
+                    val searchInsideFiles by viewModel.searchInsideFiles.collectAsStateWithLifecycle()
+                    val searchUseRegex by viewModel.searchUseRegex.collectAsStateWithLifecycle()
+                    val searchRegexError by viewModel.searchRegexError.collectAsStateWithLifecycle()
+                    val sources by viewModel.sources.collectAsStateWithLifecycle()
+                    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+                    val contentSearchResults by viewModel.contentSearchResults.collectAsStateWithLifecycle()
+                    val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
 
-                SearchScreen(
-                    query = searchQuery,
-                    selectedCategory = searchCategory,
-                    selectedSource = searchSource,
-                    foldersOnly = searchFoldersOnly,
-                    insideFiles = searchInsideFiles,
-                    useRegex = searchUseRegex,
-                    regexError = searchRegexError,
-                    sources = sources,
-                    results = searchResults,
-                    contentResults = contentSearchResults,
-                    isSearching = isSearching,
-                    selectedPaths = selectedPaths,
-                    onQueryChange = { viewModel.updateSearchQuery(it) },
-                    onToggleInsideFiles = { viewModel.setSearchInsideFiles(it) },
-                    onToggleRegex = { viewModel.setSearchUseRegex(it) },
-                    onSelectCategory = { viewModel.selectSearchCategory(it) },
-                    onSelectFoldersOnly = { viewModel.selectSearchFoldersOnly() },
-                    onSelectSource = { viewModel.selectSearchSource(it) },
-                    onClearFilter = { viewModel.clearSearch() },
-                    onOpenFile = { item ->
-                        if (item.isDirectory) {
-                            viewModel.loadFolder(item.path)
-                            navController.navigate(Routes.MY_PHONE)
-                        } else {
-                            viewModel.openFile(item)
+                    SearchScreen(
+                        query = searchQuery,
+                        selectedCategory = searchCategory,
+                        selectedSource = searchSource,
+                        foldersOnly = searchFoldersOnly,
+                        insideFiles = searchInsideFiles,
+                        useRegex = searchUseRegex,
+                        regexError = searchRegexError,
+                        sources = sources,
+                        results = searchResults,
+                        contentResults = contentSearchResults,
+                        isSearching = isSearching,
+                        selectedPaths = selectedPaths,
+                        onQueryChange = { viewModel.updateSearchQuery(it) },
+                        onToggleInsideFiles = { viewModel.setSearchInsideFiles(it) },
+                        onToggleRegex = { viewModel.setSearchUseRegex(it) },
+                        onSelectCategory = { viewModel.selectSearchCategory(it) },
+                        onSelectFoldersOnly = { viewModel.selectSearchFoldersOnly() },
+                        onSelectSource = { viewModel.selectSearchSource(it) },
+                        onClearFilter = { viewModel.clearSearch() },
+                        onOpenFile = { item ->
+                            if (item.isDirectory) {
+                                viewModel.loadFolder(item.path)
+                                navController.navigate(Routes.MY_PHONE)
+                            } else {
+                                viewModel.openFile(item)
+                            }
+                        },
+                        onOpenContentMatch = { match ->
+                            if (match.isPdf) {
+                                val item = (context.applicationContext as FileManagerApp)
+                                    .storageRepository.toFileItem(File(match.filePath))
+                                viewModel.openFile(item)
+                            } else {
+                                navController.navigate("code_hex_viewer/${Uri.encode(match.filePath)}/${match.lineNumber}")
+                            }
+                        },
+                        onToggleSelect = { viewModel.toggleSelection(it) },
+                        onBack = {
+                            viewModel.clearSearch()
+                            navController.popBackStack()
                         }
-                    },
-                    onOpenContentMatch = { match ->
-                        if (match.isPdf) {
-                            val item = (context.applicationContext as FileManagerApp)
-                                .storageRepository.toFileItem(File(match.filePath))
-                            viewModel.openFile(item)
-                        } else {
-                            navController.navigate("code_hex_viewer/${Uri.encode(match.filePath)}/${match.lineNumber}")
-                        }
-                    },
-                    onToggleSelect = { viewModel.toggleSelection(it) },
-                    onBack = {
-                        viewModel.clearSearch()
-                        navController.popBackStack()
-                    }
-                )
+                    )
+                }
             }
 
             composable(
                 route = Routes.CATEGORY,
                 arguments = listOf(navArgument("category") { type = NavType.StringType })
             ) { entry ->
+                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
                 val categoryName = entry.arguments?.getString("category") ?: FileCategory.DOCS.name
                 val category = runCatching { FileCategory.valueOf(categoryName) }.getOrDefault(FileCategory.DOCS)
                 val categoryFiles by viewModel.categoryFiles.collectAsStateWithLifecycle()
@@ -601,9 +707,11 @@ private fun FileManagerRoot(
                     onOpenRecentlyDeleted = navigateToRecentlyDeleted,
                     onOpenSettings = navigateToSettings
                 )
+                }
             }
 
             composable(route = Routes.DOWNLOADS) {
+                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
                 val categoryFiles by viewModel.categoryFiles.collectAsStateWithLifecycle()
                 val isCategoryLoading by viewModel.isCategoryLoading.collectAsStateWithLifecycle()
                 val sortConfig by viewModel.sortConfig.collectAsStateWithLifecycle()
@@ -636,9 +744,11 @@ private fun FileManagerRoot(
                     onOpenRecentlyDeleted = navigateToRecentlyDeleted,
                     onOpenSettings = navigateToSettings
                 )
+                }
             }
 
             composable(route = Routes.FAVORITES) {
+                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
                 val categoryFiles by viewModel.categoryFiles.collectAsStateWithLifecycle()
                 val isCategoryLoading by viewModel.isCategoryLoading.collectAsStateWithLifecycle()
                 val sortConfig by viewModel.sortConfig.collectAsStateWithLifecycle()
@@ -671,9 +781,11 @@ private fun FileManagerRoot(
                     onOpenRecentlyDeleted = navigateToRecentlyDeleted,
                     onOpenSettings = navigateToSettings
                 )
+                }
             }
 
             composable(route = Routes.MY_PHONE) {
+                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
                 val currentFolderPath by viewModel.currentFolderPath.collectAsStateWithLifecycle()
                 val folderItems by viewModel.folderItems.collectAsStateWithLifecycle()
                 val isFolderLoading by viewModel.isFolderLoading.collectAsStateWithLifecycle()
@@ -704,6 +816,7 @@ private fun FileManagerRoot(
                     onOpenRecentlyDeleted = navigateToRecentlyDeleted,
                     onOpenSettings = navigateToSettings
                 )
+                }
             }
 
             composable(
@@ -713,6 +826,7 @@ private fun FileManagerRoot(
                     navArgument("sourceTitle") { type = NavType.StringType }
                 )
             ) { entry ->
+                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
                 val title = Uri.decode(entry.arguments?.getString("sourceTitle") ?: "Source")
                 val categoryFiles by viewModel.categoryFiles.collectAsStateWithLifecycle()
                 val isCategoryLoading by viewModel.isCategoryLoading.collectAsStateWithLifecycle()
@@ -732,33 +846,42 @@ private fun FileManagerRoot(
                     onOpenRecentlyDeleted = navigateToRecentlyDeleted,
                     onOpenSettings = navigateToSettings
                 )
+                }
             }
 
             composable(route = Routes.SETTINGS) {
                 val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+                val visualStyle by viewModel.visualStyle.collectAsStateWithLifecycle()
+                val performanceMode by viewModel.performanceMode.collectAsStateWithLifecycle()
                 val displaySettings by viewModel.displaySettings.collectAsStateWithLifecycle()
                 val savedMounts by viewModel.savedMounts.collectAsStateWithLifecycle()
                 val googleDriveAccounts by viewModel.googleDriveAccounts.collectAsStateWithLifecycle()
                 val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
                 val shizukuUid by viewModel.shizukuUid.collectAsStateWithLifecycle()
-                SettingsScreen(
-                    themeMode = themeMode,
-                    settings = displaySettings,
-                    connectedMountsCount = savedMounts.size + googleDriveAccounts.size,
-                    shizukuStatus = shizukuStatus,
-                    shizukuUid = shizukuUid,
-                    onThemeModeChange = { viewModel.setThemeMode(it) },
-                    onHideSystemAndAppFilesChange = { viewModel.setHideSystemAndAppFiles(it) },
-                    onHideAlbumsAndScreenshotsChange = { viewModel.setHideAlbumsAndScreenshots(it) },
-                    onShowHiddenFilesChange = { viewModel.setShowHiddenFiles(it) },
-                    onAddMount = { showAddMountSheet = true },
-                    onAddAppFolder = {
-                        pendingSafProvider = null
-                        openSafTreeLauncher.launch(null)
-                    },
-                    onRequestShizuku = { viewModel.requestShizukuPermission() },
-                    onBack = { navController.popBackStack() }
-                )
+                InteractiveBackContainer(onBack = { navController.popBackStack() }) {
+                    SettingsScreen(
+                        themeMode = themeMode,
+                        visualStyle = visualStyle,
+                        performanceMode = performanceMode,
+                        settings = displaySettings,
+                        connectedMountsCount = savedMounts.size + googleDriveAccounts.size,
+                        shizukuStatus = shizukuStatus,
+                        shizukuUid = shizukuUid,
+                        onThemeModeChange = { viewModel.setThemeMode(it) },
+                        onVisualStyleChange = { viewModel.setVisualStyle(it) },
+                        onPerformanceModeChange = { viewModel.setPerformanceMode(it) },
+                        onHideSystemAndAppFilesChange = { viewModel.setHideSystemAndAppFiles(it) },
+                        onHideAlbumsAndScreenshotsChange = { viewModel.setHideAlbumsAndScreenshots(it) },
+                        onShowHiddenFilesChange = { viewModel.setShowHiddenFiles(it) },
+                        onAddMount = { showAddMountSheet = true },
+                        onAddAppFolder = {
+                            pendingSafProvider = null
+                            openSafTreeLauncher.launch(null)
+                        },
+                        onRequestShizuku = { viewModel.requestShizukuPermission() },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
             }
 
             composable(route = Routes.RECENTLY_DELETED) {
@@ -1049,6 +1172,8 @@ private fun FileManagerRoot(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = if (showBottomBar || showSelectionOverlay) 96.dp else 20.dp)
         )
+            }
+        }
     }
 
     if (showRenameDialog && selectedPaths.size == 1) {

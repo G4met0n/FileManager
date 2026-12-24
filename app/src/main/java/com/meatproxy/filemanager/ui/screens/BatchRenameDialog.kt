@@ -78,10 +78,9 @@ fun BatchRenameSheet(
     val hasConflicts = previews.any { it.hasConflict || it.error != null }
     val changedCount = previews.count { it.originalName != it.newName && !it.hasConflict && it.error == null }
 
-    ModalBottomSheet(
+    com.meatproxy.filemanager.ui.components.FmModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = FmColors.DialogSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(

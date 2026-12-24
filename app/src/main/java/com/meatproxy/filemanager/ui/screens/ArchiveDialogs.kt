@@ -72,10 +72,9 @@ fun CreateArchiveSheet(
     var progress by remember { mutableFloatStateOf(0f) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
+    com.meatproxy.filemanager.ui.components.FmModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = FmColors.DialogSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -270,10 +269,9 @@ fun ExtractArchiveSheet(
     var progress by remember { mutableFloatStateOf(0f) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
+    com.meatproxy.filemanager.ui.components.FmModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = FmColors.DialogSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(

@@ -1,5 +1,11 @@
 package com.meatproxy.filemanager.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
@@ -21,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,9 +58,11 @@ import com.meatproxy.filemanager.ui.components.StoragePermissionBanner
 import com.meatproxy.filemanager.ui.components.ToolbarCircleButton
 import com.meatproxy.filemanager.ui.components.dragSelectContainer
 import com.meatproxy.filemanager.ui.components.dragSelectItem
-import com.meatproxy.filemanager.ui.components.rememberDragSelectState
+import com.meatproxy.filemanager.ui.motion.FmMotion
+import com.meatproxy.filemanager.ui.motion.rememberScrollCollapseFraction
+import com.meatproxy.filemanager.ui.motion.rememberStaggeredRevealState
+import com.meatproxy.filemanager.ui.motion.staggeredReveal
 import com.meatproxy.filemanager.ui.theme.FmColors
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,11 +94,12 @@ fun RecentScreen(
     var activePopup by remember { mutableStateOf(ActivePopup.NONE) }
     val collapsedGroups = remember { mutableStateMapOf<String, Boolean>() }
 
-    // Draw-phase collapse provider: zero recompositions during scroll
-    val collapseFractionProvider: () -> Float = {
-        if (listState.firstVisibleItemIndex > 0) 1f
-        else (listState.firstVisibleItemScrollOffset / 120f).coerceIn(0f, 1f)
-    }
+    val reducedMotion = FmMotion.isReducedMotion
+    val collapseFractionProvider = rememberScrollCollapseFraction(listState)
+    val revealState = rememberStaggeredRevealState(
+        listState = listState,
+        datasetKey = Pair(viewMode, groupBy)
+    )
 
     val isSelectionMode = selectedPaths.isNotEmpty()
     val isSourceMode = groupBy == RecentGroupBy.FILE_SOURCE
@@ -152,138 +160,179 @@ fun RecentScreen(
                         JustASecLoadingState()
                     }
                 } else {
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(bottom = 116.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .dragSelectContainer(
-                                state = dragSelectState,
-                                listState = listState,
-                                orderedPaths = allVisiblePaths,
-                                selectedPaths = selectedPaths,
-                                onReplaceSelection = onReplaceSelection
-                            )
-                    ) {
-                        item(key = "large_title", contentType = "title") {
-                            LargePageTitle(
-                                title = if (isSelectionMode) selectionTitle else "Recent",
-                                collapseFraction = collapseFractionProvider
-                            )
-                        }
-
-                        if (!hasPermission) {
-                            item(key = "perm_banner", contentType = "banner") {
-                                StoragePermissionBanner(onGrantClick = onRequestPermission)
+                    AnimatedContent(
+                        targetState = viewMode,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                fadeIn(FmMotion.fadeSpec(90, true)) togetherWith fadeOut(FmMotion.fadeSpec(90, true))
+                            } else {
+                                (fadeIn(FmMotion.fadeSpec(170, false)) + scaleIn(
+                                    initialScale = 0.96f,
+                                    animationSpec = FmMotion.Springs.ContainerMorph
+                                )) togetherWith (fadeOut(FmMotion.fadeSpec(130, false)) + scaleOut(
+                                    targetScale = 0.97f,
+                                    animationSpec = FmMotion.Springs.SnappyControl
+                                ))
                             }
-                        }
+                        },
+                        label = "recent_view_mode"
+                    ) { activeViewMode ->
+                        val placementSpec = FmMotion.offsetSpec(FmMotion.Springs.ListReorderOffset, reducedMotion)
+                        val itemFadeSpec = FmMotion.fadeSpec(160, reducedMotion)
 
-                        if (pullState.distanceFraction > 0.2f && !isRefreshing) {
-                            item(key = "pull_hint", contentType = "hint") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (pullState.distanceFraction >= 1f) "Release to refresh" else "Pull to refresh",
-                                        color = FmColors.TextSecondary,
-                                        fontSize = 13.sp
-                                    )
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(bottom = 116.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .dragSelectContainer(
+                                    state = dragSelectState,
+                                    listState = listState,
+                                    orderedPaths = allVisiblePaths,
+                                    selectedPaths = selectedPaths,
+                                    onReplaceSelection = onReplaceSelection
+                                )
+                        ) {
+                            item(key = "large_title", contentType = "title") {
+                                LargePageTitle(
+                                    title = if (isSelectionMode) selectionTitle else "Recent",
+                                    collapseFraction = collapseFractionProvider
+                                )
+                            }
+
+                            if (!hasPermission) {
+                                item(key = "perm_banner", contentType = "banner") {
+                                    StoragePermissionBanner(onGrantClick = onRequestPermission)
                                 }
                             }
-                        }
 
-                        if (groups.isEmpty()) {
-                            item(key = "empty", contentType = "empty") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillParentMaxHeight(0.65f)
-                                        .fillMaxWidth()
-                                ) {
-                                    EmptyFolderState(message = "Empty")
+                            if (pullState.distanceFraction > 0.2f && !isRefreshing) {
+                                item(key = "pull_hint", contentType = "hint") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (pullState.distanceFraction >= 1f) "Release to refresh" else "Pull to refresh",
+                                            color = FmColors.TextSecondary,
+                                            fontSize = 13.sp
+                                        )
+                                    }
                                 }
                             }
-                        } else {
-                            groups.forEachIndexed { groupIndex, group ->
-                                val isExpanded = isSourceMode || collapsedGroups[group.id] != true
-                                val groupPaths = group.items.map { it.path }
-                                val isAllGroupSelected = groupPaths.isNotEmpty() && groupPaths.all { it in selectedPaths }
 
-                                item(key = "hdr_${group.id}", contentType = "header") {
-                                    GroupHeaderRow(
-                                        title = group.title,
-                                        subtitle = group.subtitle,
-                                        itemCount = group.totalCount,
-                                        isSourceMode = isSourceMode,
-                                        isExpanded = isExpanded,
-                                        showTopDivider = groupIndex > 0,
-                                        isSelectionMode = isSelectionMode,
-                                        isAllGroupSelected = isAllGroupSelected,
-                                        onToggleGroupSelectAll = {
-                                            if (isAllGroupSelected) onDeselectPaths(groupPaths)
-                                            else onSelectPaths(groupPaths)
-                                        },
-                                        onClick = {
-                                            if (isSourceMode && !group.sourcePath.isNullOrBlank()) {
-                                                onOpenFolder(group.sourcePath)
-                                            } else {
-                                                collapsedGroups[group.id] = isExpanded
-                                            }
-                                        },
-                                        modifier = Modifier.animateItem()
-                                    )
+                            if (groups.isEmpty()) {
+                                item(key = "empty", contentType = "empty") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillParentMaxHeight(0.65f)
+                                            .fillMaxWidth()
+                                    ) {
+                                        EmptyFolderState(message = "Empty")
+                                    }
                                 }
+                            } else {
+                                var revealSlotCounter = 0
+                                groups.forEachIndexed { groupIndex, group ->
+                                    val isExpanded = isSourceMode || collapsedGroups[group.id] != true
+                                    val groupPaths = group.items.map { it.path }
+                                    val isAllGroupSelected = groupPaths.isNotEmpty() && groupPaths.all { it in selectedPaths }
 
-                                if (isExpanded) {
-                                    if (viewMode == ViewMode.GRID) {
-                                        val chunked = group.items.chunked(4)
-                                        items(
-                                            items = chunked,
-                                            key = { row -> "grid_${group.id}_${row.first().path}" },
-                                            contentType = { "grid_row" }
-                                        ) { rowItems ->
-                                            FourColumnGridRow(
-                                                rowItems = rowItems,
-                                                useTimeAndSizeMeta = isSourceMode,
-                                                isSelectionMode = isSelectionMode,
-                                                selectedPaths = selectedPaths,
-                                                onItemClick = { item ->
-                                                    if (isSelectionMode) onToggleSelect(item.path)
-                                                    else onOpenFile(item)
-                                                },
-                                                onItemLongClick = {},
-                                                dragSelectState = dragSelectState,
-                                                modifier = Modifier.animateItem()
+                                    item(key = "hdr_${group.id}", contentType = "header") {
+                                        GroupHeaderRow(
+                                            title = group.title,
+                                            subtitle = group.subtitle,
+                                            itemCount = group.totalCount,
+                                            isSourceMode = isSourceMode,
+                                            isExpanded = isExpanded,
+                                            showTopDivider = groupIndex > 0,
+                                            isSelectionMode = isSelectionMode,
+                                            isAllGroupSelected = isAllGroupSelected,
+                                            onToggleGroupSelectAll = {
+                                                if (isAllGroupSelected) onDeselectPaths(groupPaths)
+                                                else onSelectPaths(groupPaths)
+                                            },
+                                            onClick = {
+                                                if (isSourceMode && !group.sourcePath.isNullOrBlank()) {
+                                                    onOpenFolder(group.sourcePath)
+                                                } else {
+                                                    collapsedGroups[group.id] = isExpanded
+                                                }
+                                            },
+                                            modifier = Modifier.animateItem(
+                                                fadeInSpec = itemFadeSpec,
+                                                placementSpec = placementSpec,
+                                                fadeOutSpec = itemFadeSpec
                                             )
-                                        }
-                                    } else {
-                                        items(
-                                            items = group.items,
-                                            key = { item -> "list_${group.id}_${item.path}" },
-                                            contentType = { "list_row" }
-                                        ) { item ->
-                                            val sizeStr = item.formattedSize.ifEmpty { FileFormatters.formatFileSize(item.sizeBytes) }
-                                            val meta = if (isSourceMode) {
-                                                "${FileFormatters.formatItemTimeOrDate(item.lastModifiedMs)} | $sizeStr"
-                                            } else {
-                                                "$sizeStr | ${item.sourceName}"
+                                        )
+                                    }
+
+                                    if (isExpanded) {
+                                        if (activeViewMode == ViewMode.GRID) {
+                                            val chunked = group.items.chunked(4)
+                                            val baseSlot = revealSlotCounter
+                                            revealSlotCounter += chunked.size
+                                            itemsIndexed(
+                                                items = chunked,
+                                                key = { _, row -> "grid_${group.id}_${row.first().path}" },
+                                                contentType = { _, _ -> "grid_row" }
+                                            ) { rowIdx, rowItems ->
+                                                FourColumnGridRow(
+                                                    rowItems = rowItems,
+                                                    useTimeAndSizeMeta = isSourceMode,
+                                                    isSelectionMode = isSelectionMode,
+                                                    selectedPaths = selectedPaths,
+                                                    onItemClick = { item ->
+                                                        if (isSelectionMode) onToggleSelect(item.path)
+                                                        else onOpenFile(item)
+                                                    },
+                                                    onItemLongClick = {},
+                                                    dragSelectState = dragSelectState,
+                                                    modifier = Modifier
+                                                        .animateItem(
+                                                            fadeInSpec = itemFadeSpec,
+                                                            placementSpec = placementSpec,
+                                                            fadeOutSpec = itemFadeSpec
+                                                        )
+                                                        .staggeredReveal(baseSlot + rowIdx, revealState)
+                                                )
                                             }
-                                            FileListItem(
-                                                item = item,
-                                                metaText = meta,
-                                                isSelectionMode = isSelectionMode,
-                                                isSelected = item.path in selectedPaths,
-                                                onClick = {
-                                                    if (isSelectionMode) onToggleSelect(item.path)
-                                                    else onOpenFile(item)
-                                                },
-                                                onLongClick = {},
-                                                modifier = Modifier
-                                                    .animateItem()
-                                                    .dragSelectItem(dragSelectState, item.path)
-                                            )
+                                        } else {
+                                            val baseSlot = revealSlotCounter
+                                            revealSlotCounter += group.items.size
+                                            itemsIndexed(
+                                                items = group.items,
+                                                key = { _, item -> "list_${group.id}_${item.path}" },
+                                                contentType = { _, _ -> "list_row" }
+                                            ) { rowIdx, item ->
+                                                val sizeStr = item.formattedSize.ifEmpty { FileFormatters.formatFileSize(item.sizeBytes) }
+                                                val meta = if (isSourceMode) {
+                                                    "${FileFormatters.formatItemTimeOrDate(item.lastModifiedMs)} | $sizeStr"
+                                                } else {
+                                                    "$sizeStr | ${item.sourceName}"
+                                                }
+                                                FileListItem(
+                                                    item = item,
+                                                    metaText = meta,
+                                                    isSelectionMode = isSelectionMode,
+                                                    isSelected = item.path in selectedPaths,
+                                                    onClick = {
+                                                        if (isSelectionMode) onToggleSelect(item.path)
+                                                        else onOpenFile(item)
+                                                    },
+                                                    onLongClick = {},
+                                                    modifier = Modifier
+                                                        .animateItem(
+                                                            fadeInSpec = itemFadeSpec,
+                                                            placementSpec = placementSpec,
+                                                            fadeOutSpec = itemFadeSpec
+                                                        )
+                                                        .staggeredReveal(baseSlot + rowIdx, revealState)
+                                                        .dragSelectItem(dragSelectState, item.path)
+                                                )
+                                            }
                                         }
                                     }
                                 }

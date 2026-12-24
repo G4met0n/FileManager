@@ -1,5 +1,11 @@
 package com.meatproxy.filemanager.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -14,7 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +29,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,8 +69,14 @@ import com.meatproxy.filemanager.ui.components.ToolbarCircleButton
 import com.meatproxy.filemanager.ui.components.dragSelectContainer
 import com.meatproxy.filemanager.ui.components.dragSelectItem
 import com.meatproxy.filemanager.ui.components.rememberDragSelectState
+import com.meatproxy.filemanager.ui.motion.FmMotion
+import com.meatproxy.filemanager.ui.motion.InteractiveBackContainer
+import com.meatproxy.filemanager.ui.motion.SharedTransitionKeys
+import com.meatproxy.filemanager.ui.motion.fmSharedElement
+import com.meatproxy.filemanager.ui.motion.rememberScrollCollapseFraction
+import com.meatproxy.filemanager.ui.motion.rememberStaggeredRevealState
+import com.meatproxy.filemanager.ui.motion.staggeredReveal
 import com.meatproxy.filemanager.ui.theme.FmColors
-import kotlinx.coroutines.delay
 
 enum class CollectionMode {
     DOCS,
@@ -124,6 +135,12 @@ fun CategoryAndCollectionScreen(
         CollectionMode.FAVORITES -> "Favorites"
     }
 
+    val sharedTitleKey = when (mode) {
+        CollectionMode.DOWNLOADS -> SharedTransitionKeys.browseCollection("DOWNLOADS")
+        CollectionMode.FAVORITES -> SharedTransitionKeys.browseCollection("FAVORITES")
+        else -> SharedTransitionKeys.browseCategory(mode.name)
+    }
+
     val filteredFiles = remember(files, mode, docFilter, musicFilter, archiveFilter) {
         when (mode) {
             CollectionMode.DOCS -> files.filter { FileFormatters.matchesDocFilter(it, docFilter) }
@@ -146,10 +163,12 @@ fun CategoryAndCollectionScreen(
     var activePopup by remember { mutableStateOf(ActivePopup.NONE) }
     val collapsedGroups = remember { mutableStateMapOf<String, Boolean>() }
 
-    val collapseFractionProvider: () -> Float = {
-        if (listState.firstVisibleItemIndex > 0) 1f
-        else (listState.firstVisibleItemScrollOffset / 120f).coerceIn(0f, 1f)
-    }
+    val reducedMotion = FmMotion.isReducedMotion
+    val collapseFractionProvider = rememberScrollCollapseFraction(listState)
+    val revealState = rememberStaggeredRevealState(
+        listState = listState,
+        datasetKey = Triple(mode, sortConfig.viewMode, sortConfig.sortBy)
+    )
 
     val isSelectionMode = selectedPaths.isNotEmpty()
     val allVisiblePaths = remember(groups) { groups.flatMap { g -> g.items.map { it.path } } }
@@ -158,207 +177,267 @@ fun CategoryAndCollectionScreen(
     val isPureMediaGrid = (mode == CollectionMode.IMAGES || mode == CollectionMode.VIDEOS) &&
         sortConfig.viewMode == ViewMode.GRID
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FmColors.Background)
+    InteractiveBackContainer(
+        enabled = !isSelectionMode && activePopup == ActivePopup.NONE,
+        onBack = onBack
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            if (isSelectionMode) {
-                com.meatproxy.filemanager.ui.components.HyperOsSelectionTopBar(
-                    selectedCount = selectedPaths.size,
-                    allSelected = allSelected,
-                    collapseFraction = collapseFractionProvider,
-                    onClearSelection = onClearSelection,
-                    onToggleSelectAll = {
-                        if (allSelected) onClearSelection() else onSelectPaths(allVisiblePaths)
-                    }
-                )
-            } else {
-                HyperOsTopBar(
-                    title = title,
-                    collapseFraction = collapseFractionProvider,
-                    showBack = true,
-                    onBack = onBack,
-                    actions = { bgAlpha ->
-                        ToolbarCircleButton(
-                            icon = Icons.Rounded.Tune,
-                            contentDescription = "View and sort",
-                            bgAlpha = bgAlpha,
-                            onClick = {
-                                activePopup = if (activePopup == ActivePopup.VIEW_SORT) ActivePopup.NONE else ActivePopup.VIEW_SORT
-                            }
-                        )
-                        ToolbarCircleButton(
-                            icon = Icons.Rounded.MoreVert,
-                            contentDescription = "More options",
-                            bgAlpha = bgAlpha,
-                            onClick = {
-                                activePopup = if (activePopup == ActivePopup.KEBAB) ActivePopup.NONE else ActivePopup.KEBAB
-                            }
-                        )
-                    }
-                )
-            }
-
-            if (isLoading && files.isEmpty()) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    LargePageTitle(title = title)
-                    JustASecLoadingState()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(FmColors.Background)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (isSelectionMode) {
+                    com.meatproxy.filemanager.ui.components.HyperOsSelectionTopBar(
+                        selectedCount = selectedPaths.size,
+                        allSelected = allSelected,
+                        collapseFraction = collapseFractionProvider,
+                        onClearSelection = onClearSelection,
+                        onToggleSelectAll = {
+                            if (allSelected) onClearSelection() else onSelectPaths(allVisiblePaths)
+                        }
+                    )
+                } else {
+                    HyperOsTopBar(
+                        title = title,
+                        collapseFraction = collapseFractionProvider,
+                        showBack = true,
+                        onBack = onBack,
+                        actions = { bgAlpha ->
+                            ToolbarCircleButton(
+                                icon = Icons.Rounded.Tune,
+                                contentDescription = "View and sort",
+                                bgAlpha = bgAlpha,
+                                onClick = {
+                                    activePopup = if (activePopup == ActivePopup.VIEW_SORT) ActivePopup.NONE else ActivePopup.VIEW_SORT
+                                }
+                            )
+                            ToolbarCircleButton(
+                                icon = Icons.Rounded.MoreVert,
+                                contentDescription = "More options",
+                                bgAlpha = bgAlpha,
+                                onClick = {
+                                    activePopup = if (activePopup == ActivePopup.KEBAB) ActivePopup.NONE else ActivePopup.KEBAB
+                                }
+                            )
+                        }
+                    )
                 }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(bottom = 116.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .dragSelectContainer(
-                            state = dragSelectState,
-                            listState = listState,
-                            orderedPaths = allVisiblePaths,
-                            selectedPaths = selectedPaths,
-                            onReplaceSelection = onReplaceSelection
-                        )
-                ) {
-                    item(key = "large_title", contentType = "title") {
+
+                if (isLoading && files.isEmpty()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         LargePageTitle(
-                            title = if (isSelectionMode) selectionTitle else title,
-                            collapseFraction = collapseFractionProvider
+                            title = title,
+                            modifier = Modifier.fmSharedElement(sharedTitleKey)
                         )
+                        JustASecLoadingState()
                     }
+                } else {
+                    AnimatedContent(
+                        targetState = sortConfig.viewMode,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                fadeIn(FmMotion.fadeSpec(90, true)) togetherWith fadeOut(FmMotion.fadeSpec(90, true))
+                            } else {
+                                (fadeIn(FmMotion.fadeSpec(170, false)) + scaleIn(
+                                    initialScale = 0.96f,
+                                    animationSpec = FmMotion.Springs.ContainerMorph
+                                )) togetherWith (fadeOut(FmMotion.fadeSpec(130, false)) + scaleOut(
+                                    targetScale = 0.97f,
+                                    animationSpec = FmMotion.Springs.SnappyControl
+                                ))
+                            }
+                        },
+                        label = "category_view_mode"
+                    ) { activeViewMode ->
+                        val activePureMediaGrid = (mode == CollectionMode.IMAGES || mode == CollectionMode.VIDEOS) &&
+                            activeViewMode == ViewMode.GRID
+                        val placementSpec = FmMotion.offsetSpec(FmMotion.Springs.ListReorderOffset, reducedMotion)
+                        val itemFadeSpec = FmMotion.fadeSpec(160, reducedMotion)
 
-                    when (mode) {
-                        CollectionMode.DOCS -> {
-                            item(key = "doc_chips", contentType = "chips") {
-                                FilterChipRow(
-                                    labels = DocFilter.entries.map { it.label },
-                                    selectedIndex = DocFilter.entries.indexOf(docFilter),
-                                    onSelect = { onSelectDocFilter(DocFilter.entries[it]) }
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(bottom = 116.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .dragSelectContainer(
+                                    state = dragSelectState,
+                                    listState = listState,
+                                    orderedPaths = allVisiblePaths,
+                                    selectedPaths = selectedPaths,
+                                    onReplaceSelection = onReplaceSelection
                                 )
-                            }
-                        }
-                        CollectionMode.MUSIC -> {
-                            item(key = "music_chips", contentType = "chips") {
-                                FilterChipRow(
-                                    labels = MusicFilter.entries.map { it.label },
-                                    selectedIndex = MusicFilter.entries.indexOf(musicFilter),
-                                    onSelect = { onSelectMusicFilter(MusicFilter.entries[it]) }
-                                )
-                            }
-                        }
-                        CollectionMode.ARCHIVES -> {
-                            item(key = "archive_chips", contentType = "chips") {
-                                FilterChipRow(
-                                    labels = ArchiveFilter.entries.map { it.label },
-                                    selectedIndex = ArchiveFilter.entries.indexOf(archiveFilter),
-                                    onSelect = { onSelectArchiveFilter(ArchiveFilter.entries[it]) }
-                                )
-                            }
-                        }
-                        else -> Unit
-                    }
-
-                    if (groups.isEmpty()) {
-                        item(key = "empty", contentType = "empty") {
-                            Box(
-                                modifier = Modifier
-                                    .fillParentMaxHeight(0.65f)
-                                    .fillMaxWidth()
-                            ) {
-                                EmptyFolderState(message = "Empty")
-                            }
-                        }
-                    } else {
-                        groups.forEachIndexed { groupIndex, group ->
-                            val isExpanded = collapsedGroups[group.id] != true
-                            val groupPaths = group.items.map { it.path }
-                            val isAllGroupSelected = groupPaths.isNotEmpty() && groupPaths.all { it in selectedPaths }
-
-                            item(key = "hdr_${group.id}", contentType = "header") {
-                                GroupHeaderRow(
-                                    title = group.title,
-                                    itemCount = group.totalCount,
-                                    isExpanded = isExpanded,
-                                    showTopDivider = groupIndex > 0,
-                                    isSelectionMode = isSelectionMode,
-                                    isAllGroupSelected = isAllGroupSelected,
-                                    onToggleGroupSelectAll = {
-                                        if (isAllGroupSelected) onDeselectPaths(groupPaths)
-                                        else onSelectPaths(groupPaths)
-                                    },
-                                    onClick = { collapsedGroups[group.id] = isExpanded },
-                                    modifier = Modifier.animateItem()
+                        ) {
+                            item(key = "large_title", contentType = "title") {
+                                LargePageTitle(
+                                    title = if (isSelectionMode) selectionTitle else title,
+                                    collapseFraction = collapseFractionProvider,
+                                    modifier = if (!isSelectionMode) Modifier.fmSharedElement(sharedTitleKey) else Modifier
                                 )
                             }
 
-                            if (isExpanded) {
-                                when {
-                                    isPureMediaGrid -> {
-                                        val chunked = group.items.chunked(4)
-                                        items(
-                                            items = chunked,
-                                            key = { row -> "media_${group.id}_${row.first().path}" },
-                                            contentType = { "media_row" }
-                                        ) { rowItems ->
-                                            PureMediaFourColumnRow(
-                                                rowItems = rowItems,
-                                                showDuration = mode == CollectionMode.VIDEOS,
-                                                isSelectionMode = isSelectionMode,
-                                                selectedPaths = selectedPaths,
-                                                onItemClick = { item ->
-                                                    if (isSelectionMode) onToggleSelect(item.path)
-                                                    else onOpenFile(item)
-                                                },
-                                                onItemLongClick = {},
-                                                dragSelectState = dragSelectState,
-                                                modifier = Modifier.animateItem()
-                                            )
-                                        }
+                            when (mode) {
+                                CollectionMode.DOCS -> {
+                                    item(key = "doc_chips", contentType = "chips") {
+                                        FilterChipRow(
+                                            labels = DocFilter.entries.map { it.label },
+                                            selectedIndex = DocFilter.entries.indexOf(docFilter),
+                                            onSelect = { onSelectDocFilter(DocFilter.entries[it]) }
+                                        )
                                     }
-                                    sortConfig.viewMode == ViewMode.GRID -> {
-                                        val chunked = group.items.chunked(4)
-                                        items(
-                                            items = chunked,
-                                            key = { row -> "grid_${group.id}_${row.first().path}" },
-                                            contentType = { "grid_row" }
-                                        ) { rowItems ->
-                                            FourColumnGridRow(
-                                                rowItems = rowItems,
-                                                useTimeAndSizeMeta = true,
-                                                isSelectionMode = isSelectionMode,
-                                                selectedPaths = selectedPaths,
-                                                onItemClick = { item ->
-                                                    if (isSelectionMode) onToggleSelect(item.path)
-                                                    else onOpenFile(item)
-                                                },
-                                                onItemLongClick = {},
-                                                dragSelectState = dragSelectState,
-                                                modifier = Modifier.animateItem()
-                                            )
-                                        }
+                                }
+                                CollectionMode.MUSIC -> {
+                                    item(key = "music_chips", contentType = "chips") {
+                                        FilterChipRow(
+                                            labels = MusicFilter.entries.map { it.label },
+                                            selectedIndex = MusicFilter.entries.indexOf(musicFilter),
+                                            onSelect = { onSelectMusicFilter(MusicFilter.entries[it]) }
+                                        )
                                     }
-                                    else -> {
-                                        items(
-                                            items = group.items,
-                                            key = { item -> "list_${group.id}_${item.path}" },
-                                            contentType = { "list_row" }
-                                        ) { item ->
-                                            val sizeStr = item.formattedSize.ifEmpty { FileFormatters.formatFileSize(item.sizeBytes) }
-                                            val meta = "${FileFormatters.formatItemTimeOrDate(item.lastModifiedMs)} | $sizeStr"
-                                            FileListItem(
-                                                item = item,
-                                                metaText = meta,
-                                                isSelectionMode = isSelectionMode,
-                                                isSelected = item.path in selectedPaths,
-                                                onClick = {
-                                                    if (isSelectionMode) onToggleSelect(item.path)
-                                                    else onOpenFile(item)
-                                                },
-                                                onLongClick = {},
-                                                modifier = Modifier
-                                                    .animateItem()
-                                                    .dragSelectItem(dragSelectState, item.path)
+                                }
+                                CollectionMode.ARCHIVES -> {
+                                    item(key = "archive_chips", contentType = "chips") {
+                                        FilterChipRow(
+                                            labels = ArchiveFilter.entries.map { it.label },
+                                            selectedIndex = ArchiveFilter.entries.indexOf(archiveFilter),
+                                            onSelect = { onSelectArchiveFilter(ArchiveFilter.entries[it]) }
+                                        )
+                                    }
+                                }
+                                else -> Unit
+                            }
+
+                            if (groups.isEmpty()) {
+                                item(key = "empty", contentType = "empty") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillParentMaxHeight(0.65f)
+                                            .fillMaxWidth()
+                                    ) {
+                                        EmptyFolderState(message = "Empty")
+                                    }
+                                }
+                            } else {
+                                var revealSlotCounter = 0
+                                groups.forEachIndexed { groupIndex, group ->
+                                    val isExpanded = collapsedGroups[group.id] != true
+                                    val groupPaths = group.items.map { it.path }
+                                    val isAllGroupSelected = groupPaths.isNotEmpty() && groupPaths.all { it in selectedPaths }
+
+                                    item(key = "hdr_${group.id}", contentType = "header") {
+                                        GroupHeaderRow(
+                                            title = group.title,
+                                            itemCount = group.totalCount,
+                                            isExpanded = isExpanded,
+                                            showTopDivider = groupIndex > 0,
+                                            isSelectionMode = isSelectionMode,
+                                            isAllGroupSelected = isAllGroupSelected,
+                                            onToggleGroupSelectAll = {
+                                                if (isAllGroupSelected) onDeselectPaths(groupPaths)
+                                                else onSelectPaths(groupPaths)
+                                            },
+                                            onClick = { collapsedGroups[group.id] = isExpanded },
+                                            modifier = Modifier.animateItem(
+                                                fadeInSpec = itemFadeSpec,
+                                                placementSpec = placementSpec,
+                                                fadeOutSpec = itemFadeSpec
                                             )
+                                        )
+                                    }
+
+                                    if (isExpanded) {
+                                        when {
+                                            activePureMediaGrid -> {
+                                                val chunked = group.items.chunked(4)
+                                                val baseSlot = revealSlotCounter
+                                                revealSlotCounter += chunked.size
+                                                itemsIndexed(
+                                                    items = chunked,
+                                                    key = { _, row -> "media_${group.id}_${row.first().path}" },
+                                                    contentType = { _, _ -> "media_row" }
+                                                ) { rowIdx, rowItems ->
+                                                    PureMediaFourColumnRow(
+                                                        rowItems = rowItems,
+                                                        showDuration = mode == CollectionMode.VIDEOS,
+                                                        isSelectionMode = isSelectionMode,
+                                                        selectedPaths = selectedPaths,
+                                                        onItemClick = { item ->
+                                                            if (isSelectionMode) onToggleSelect(item.path)
+                                                            else onOpenFile(item)
+                                                        },
+                                                        onItemLongClick = {},
+                                                        dragSelectState = dragSelectState,
+                                                        modifier = Modifier
+                                                            .animateItem(
+                                                                fadeInSpec = itemFadeSpec,
+                                                                placementSpec = placementSpec,
+                                                                fadeOutSpec = itemFadeSpec
+                                                            )
+                                                            .staggeredReveal(baseSlot + rowIdx, revealState)
+                                                    )
+                                                }
+                                            }
+                                            activeViewMode == ViewMode.GRID -> {
+                                                val chunked = group.items.chunked(4)
+                                                val baseSlot = revealSlotCounter
+                                                revealSlotCounter += chunked.size
+                                                itemsIndexed(
+                                                    items = chunked,
+                                                    key = { _, row -> "grid_${group.id}_${row.first().path}" },
+                                                    contentType = { _, _ -> "grid_row" }
+                                                ) { rowIdx, rowItems ->
+                                                    FourColumnGridRow(
+                                                        rowItems = rowItems,
+                                                        useTimeAndSizeMeta = true,
+                                                        isSelectionMode = isSelectionMode,
+                                                        selectedPaths = selectedPaths,
+                                                        onItemClick = { item ->
+                                                            if (isSelectionMode) onToggleSelect(item.path)
+                                                            else onOpenFile(item)
+                                                        },
+                                                        onItemLongClick = {},
+                                                        dragSelectState = dragSelectState,
+                                                        modifier = Modifier
+                                                            .animateItem(
+                                                                fadeInSpec = itemFadeSpec,
+                                                                placementSpec = placementSpec,
+                                                                fadeOutSpec = itemFadeSpec
+                                                            )
+                                                            .staggeredReveal(baseSlot + rowIdx, revealState)
+                                                    )
+                                                }
+                                            }
+                                            else -> {
+                                                val baseSlot = revealSlotCounter
+                                                revealSlotCounter += group.items.size
+                                                itemsIndexed(
+                                                    items = group.items,
+                                                    key = { _, item -> "list_${group.id}_${item.path}" },
+                                                    contentType = { _, _ -> "list_row" }
+                                                ) { rowIdx, item ->
+                                                    val sizeStr = item.formattedSize.ifEmpty { FileFormatters.formatFileSize(item.sizeBytes) }
+                                                    val meta = "${FileFormatters.formatItemTimeOrDate(item.lastModifiedMs)} | $sizeStr"
+                                                    FileListItem(
+                                                        item = item,
+                                                        metaText = meta,
+                                                        isSelectionMode = isSelectionMode,
+                                                        isSelected = item.path in selectedPaths,
+                                                        onClick = {
+                                                            if (isSelectionMode) onToggleSelect(item.path)
+                                                            else onOpenFile(item)
+                                                        },
+                                                        onLongClick = {},
+                                                        modifier = Modifier
+                                                            .animateItem(
+                                                                fadeInSpec = itemFadeSpec,
+                                                                placementSpec = placementSpec,
+                                                                fadeOutSpec = itemFadeSpec
+                                                            )
+                                                            .staggeredReveal(baseSlot + rowIdx, revealState)
+                                                            .dragSelectItem(dragSelectState, item.path)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -367,49 +446,49 @@ fun CategoryAndCollectionScreen(
                     }
                 }
             }
-        }
 
-        LazyFastScroller(
-            listState = listState,
-            sectionLabelForIndex = { idx ->
-                val hasChips = mode in setOf(CollectionMode.DOCS, CollectionMode.MUSIC, CollectionMode.ARCHIVES)
-                var cursor = 1 + (if (hasChips) 1 else 0)
-                var found: String? = groups.firstOrNull()?.title
-                for (g in groups) {
-                    val isExp = collapsedGroups[g.id] != true
-                    val rows = if (!isExp) 0 else if (isPureMediaGrid || sortConfig.viewMode == ViewMode.GRID) (g.items.size + 3) / 4 else g.items.size
-                    val end = cursor + 1 + rows
-                    if (idx < end) {
-                        found = g.title
-                        break
+            LazyFastScroller(
+                listState = listState,
+                sectionLabelForIndex = { idx ->
+                    val hasChips = mode in setOf(CollectionMode.DOCS, CollectionMode.MUSIC, CollectionMode.ARCHIVES)
+                    var cursor = 1 + (if (hasChips) 1 else 0)
+                    var found: String? = groups.firstOrNull()?.title
+                    for (g in groups) {
+                        val isExp = collapsedGroups[g.id] != true
+                        val rows = if (!isExp) 0 else if (isPureMediaGrid || sortConfig.viewMode == ViewMode.GRID) (g.items.size + 3) / 4 else g.items.size
+                        val end = cursor + 1 + rows
+                        if (idx < end) {
+                            found = g.title
+                            break
+                        }
+                        cursor = end
                     }
-                    cursor = end
+                    found
                 }
-                found
-            }
-        )
+            )
 
-        AnimatedPopupOverlay(
-            activePopup = activePopup,
-            onDismiss = { activePopup = ActivePopup.NONE },
-            viewSortWidth = 204.dp,
-            viewSortContent = {
-                CategorySortContent(
-                    config = sortConfig,
-                    onSelectViewMode = onSelectViewMode,
-                    onSelectSortBy = onSelectSortBy,
-                    onSelectSortOrder = onSelectSortOrder,
-                    onDismiss = { activePopup = ActivePopup.NONE }
-                )
-            },
-            kebabContent = {
-                OverflowKebabContent(
-                    onRecentlyDeletedClick = onOpenRecentlyDeleted,
-                    onSettingsClick = onOpenSettings,
-                    onDismiss = { activePopup = ActivePopup.NONE }
-                )
-            }
-        )
+            AnimatedPopupOverlay(
+                activePopup = activePopup,
+                onDismiss = { activePopup = ActivePopup.NONE },
+                viewSortWidth = 204.dp,
+                viewSortContent = {
+                    CategorySortContent(
+                        config = sortConfig,
+                        onSelectViewMode = onSelectViewMode,
+                        onSelectSortBy = onSelectSortBy,
+                        onSelectSortOrder = onSelectSortOrder,
+                        onDismiss = { activePopup = ActivePopup.NONE }
+                    )
+                },
+                kebabContent = {
+                    OverflowKebabContent(
+                        onRecentlyDeletedClick = onOpenRecentlyDeleted,
+                        onSettingsClick = onOpenSettings,
+                        onDismiss = { activePopup = ActivePopup.NONE }
+                    )
+                }
+            )
+        }
     }
 }
 

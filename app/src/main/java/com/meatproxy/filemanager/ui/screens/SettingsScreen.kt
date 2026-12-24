@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -23,26 +22,35 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meatproxy.filemanager.data.model.DisplaySettings
 import com.meatproxy.filemanager.data.shizuku.ShizukuStatus
+import com.meatproxy.filemanager.ui.components.FmCardContainer
 import com.meatproxy.filemanager.ui.components.HyperOsSwitch
 import com.meatproxy.filemanager.ui.components.HyperOsTopBar
 import com.meatproxy.filemanager.ui.components.LargePageTitle
+import com.meatproxy.filemanager.ui.motion.rememberScrollCollapseFraction
 import com.meatproxy.filemanager.ui.theme.FmColors
+import com.meatproxy.filemanager.ui.theme.FmMaterial
+import com.meatproxy.filemanager.ui.theme.LocalFmCapabilities
 import com.meatproxy.filemanager.ui.theme.ThemeMode
+import com.meatproxy.filemanager.ui.theme.VisualStyle
 
 @Composable
 fun SettingsScreen(
     themeMode: ThemeMode,
+    visualStyle: VisualStyle,
+    performanceMode: Boolean,
     settings: DisplaySettings,
     connectedMountsCount: Int,
     shizukuStatus: ShizukuStatus,
     shizukuUid: Int,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onVisualStyleChange: (VisualStyle) -> Unit,
+    onPerformanceModeChange: (Boolean) -> Unit,
     onHideSystemAndAppFilesChange: (Boolean) -> Unit,
     onHideAlbumsAndScreenshotsChange: (Boolean) -> Unit,
     onShowHiddenFilesChange: (Boolean) -> Unit,
@@ -52,7 +60,9 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val scrollState = rememberScrollState()
-    val collapseFractionProvider: () -> Float = { (scrollState.value / 120f).coerceIn(0f, 1f) }
+    val collapseFractionProvider = rememberScrollCollapseFraction(scrollState)
+    val capabilities = LocalFmCapabilities.current
+    val material = FmMaterial.current
 
     Column(
         modifier = Modifier
@@ -75,21 +85,13 @@ fun SettingsScreen(
         ) {
             LargePageTitle(title = "Settings", collapseFraction = collapseFractionProvider)
 
-            Text(
-                text = "Appearance",
-                color = FmColors.TextSectionHeader,
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 6.dp, bottom = 12.dp)
-            )
+            SettingsSectionLabel("Appearance")
 
-            Column(
+            FmCardContainer(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(FmColors.SurfaceCard)
+                    .padding(horizontal = 18.dp),
+                cornerRadius = 22.dp
             ) {
                 ThemeMode.entries.forEach { mode ->
                     val selected = mode == themeMode
@@ -122,21 +124,101 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            Text(
-                text = "Displayed items",
-                color = FmColors.TextSectionHeader,
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 6.dp, bottom = 12.dp)
-            )
+            SettingsSectionLabel("Visual style & glass effect")
 
-            Column(
+            FmCardContainer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(FmColors.SurfaceCard)
+                    .graphicsLayer { alpha = if (performanceMode) 0.55f else 1f },
+                cornerRadius = 22.dp
+            ) {
+                VisualStyle.entries.forEach { style ->
+                    val selected = style == visualStyle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !performanceMode) { onVisualStyleChange(style) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Text(
+                                text = style.label,
+                                color = if (selected && !performanceMode) FmColors.AccentBlue else FmColors.TextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = style.description,
+                                color = FmColors.TextSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Selected",
+                                tint = if (performanceMode) FmColors.TextSecondary else FmColors.AccentBlue,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            val styleHint = when {
+                performanceMode -> "Glass effects and spring motion are turned off while Performance mode is active."
+                material.isBlurFallbackActive && capabilities.isPowerSaveMode ->
+                    "Battery Saver is active — glass surfaces are using high-contrast translucent fallback."
+                material.isBlurFallbackActive ->
+                    "This device uses high-contrast translucent glass fallback for smooth performance."
+                else -> null
+            }
+            if (styleHint != null) {
+                Text(
+                    text = styleHint,
+                    color = FmColors.TextSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            SettingsSectionLabel("Motion & performance")
+
+            FmCardContainer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp),
+                cornerRadius = 22.dp
+            ) {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Performance mode",
+                    subtitle = "Disables glass blur, shaders, and spring animations for lower-end devices and battery life",
+                    checked = performanceMode,
+                    onCheckedChange = onPerformanceModeChange
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            SettingsSectionLabel("Displayed items")
+
+            FmCardContainer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp),
+                cornerRadius = 22.dp
             ) {
                 SettingsSwitchRow(
                     title = "Hide system and app files",
@@ -157,21 +239,13 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            Text(
-                text = "Connections & storage",
-                color = FmColors.TextSectionHeader,
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 6.dp, bottom = 12.dp)
-            )
+            SettingsSectionLabel("Connections & storage")
 
-            Column(
+            FmCardContainer(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(FmColors.SurfaceCard)
+                    .padding(horizontal = 18.dp),
+                cornerRadius = 22.dp
             ) {
                 SettingsActionRow(
                     title = "Mount server or cloud",
@@ -206,6 +280,18 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
+}
+
+@Composable
+private fun SettingsSectionLabel(text: String) {
+    Text(
+        text = text,
+        color = FmColors.TextSectionHeader,
+        fontSize = 14.sp,
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .padding(top = 6.dp, bottom = 12.dp)
+    )
 }
 
 @Composable
@@ -267,6 +353,46 @@ private fun SettingsSwitchRow(
                 .weight(1f)
                 .padding(end = 16.dp)
         )
+        HyperOsSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+@Composable
+private fun SettingsSwitchRowWithSubtitle(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 16.dp)
+        ) {
+            Text(
+                text = title,
+                color = FmColors.TextPrimary,
+                fontSize = 16.sp
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = subtitle,
+                color = FmColors.TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 16.sp
+            )
+        }
         HyperOsSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange

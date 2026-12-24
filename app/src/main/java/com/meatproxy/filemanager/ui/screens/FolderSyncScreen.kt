@@ -520,9 +520,8 @@ fun FolderSyncScreen(
 
     // Folder / Mount endpoint picker sheet
     pickingSide?.let { side ->
-        ModalBottomSheet(
-            onDismissRequest = { pickingSide = null },
-            containerColor = FmColors.DialogSurface
+        com.meatproxy.filemanager.ui.components.FmModalBottomSheet(
+            onDismissRequest = { pickingSide = null }
         ) {
             val commonLocalDirs = remember(rootStoragePath) {
                 listOf("Download", "Documents", "DCIM", "Pictures", "Music", "Movies")

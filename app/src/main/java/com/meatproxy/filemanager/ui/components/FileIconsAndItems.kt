@@ -153,9 +153,13 @@ fun GroupHeaderRow(
                     )
                 }
             } else {
+                val reducedMotion = com.meatproxy.filemanager.ui.motion.FmMotion.isReducedMotion
                 val rotation by animateFloatAsState(
                     targetValue = if (isExpanded) 0f else 180f,
-                    animationSpec = tween(250),
+                    animationSpec = com.meatproxy.filemanager.ui.motion.FmMotion.floatSpec(
+                        com.meatproxy.filemanager.ui.motion.FmMotion.Springs.SnappyControl,
+                        reducedMotion
+                    ),
                     label = "chevron_rotate"
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
@@ -569,9 +573,22 @@ fun SelectionCheckBadge(
     selected: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = com.meatproxy.filemanager.ui.motion.FmMotion.isReducedMotion
+    val badgeScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.92f,
+        animationSpec = com.meatproxy.filemanager.ui.motion.FmMotion.floatSpec(
+            com.meatproxy.filemanager.ui.motion.FmMotion.Springs.SnappyControl,
+            reducedMotion
+        ),
+        label = "check_badge_scale"
+    )
     Box(
         modifier = modifier
             .size(22.dp)
+            .graphicsLayer {
+                scaleX = badgeScale
+                scaleY = badgeScale
+            }
             .clip(CircleShape)
             .background(if (selected) FmColors.AccentBlue else Color.Black.copy(alpha = 0.45f))
             .border(

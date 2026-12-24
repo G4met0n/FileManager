@@ -115,13 +115,40 @@ fun resolveIsDarkTheme(themeMode: ThemeMode): Boolean {
 @Composable
 fun FileManagerTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    visualStyle: VisualStyle = VisualStyle.STANDARD,
+    performanceMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val isDark = resolveIsDarkTheme(themeMode)
     val palette = if (isDark) DarkFmPalette else LightFmPalette
     val colorScheme = if (isDark) FmDarkColorScheme else FmLightColorScheme
 
-    CompositionLocalProvider(LocalFmColors provides palette) {
+    val capabilities = androidx.compose.runtime.remember(context) {
+        DeviceRenderCapabilities.detect(context)
+    }
+    val materialTokens = androidx.compose.runtime.remember(isDark, visualStyle, performanceMode, capabilities) {
+        resolveMaterialTokens(
+            isDark = isDark,
+            requestedStyle = visualStyle,
+            performanceMode = performanceMode,
+            capabilities = capabilities
+        )
+    }
+    val motionConfig = androidx.compose.runtime.remember(performanceMode, capabilities.isReducedMotionSystem) {
+        com.meatproxy.filemanager.ui.motion.MotionConfig(
+            reducedMotion = performanceMode || capabilities.isReducedMotionSystem
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalFmColors provides palette,
+        LocalFmVisualStyle provides visualStyle,
+        LocalFmPerformanceMode provides performanceMode,
+        LocalFmCapabilities provides capabilities,
+        LocalFmMaterial provides materialTokens,
+        com.meatproxy.filemanager.ui.motion.LocalFmMotionConfig provides motionConfig
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = buildTypography(palette),

@@ -442,9 +442,8 @@ fun GitHubRepoBrowserScreen(
         var newBranch by remember { mutableStateOf("") }
         var pushing by remember { mutableStateOf(false) }
 
-        ModalBottomSheet(
-            onDismissRequest = { if (!pushing) stagedUploadFiles = emptyList() },
-            containerColor = FmColors.DialogSurface
+        com.meatproxy.filemanager.ui.components.FmModalBottomSheet(
+            onDismissRequest = { if (!pushing) stagedUploadFiles = emptyList() }
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),

@@ -96,10 +96,9 @@ fun ConnectGoogleDriveSheet(
         }
     }
 
-    ModalBottomSheet(
+    com.meatproxy.filemanager.ui.components.FmModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = FmColors.DialogSurface
+        sheetState = sheetState
     ) {
         Column(
             modifier = Modifier

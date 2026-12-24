@@ -77,6 +77,10 @@ fun RecentlyDeletedScreen(
     val subtitle = remember(totalBytes) { FileFormatters.formatFileSize(totalBytes) }
     val isSelectionMode = selectedIds.isNotEmpty()
 
+    com.meatproxy.filemanager.ui.motion.InteractiveBackContainer(
+        enabled = !isSelectionMode,
+        onBack = onBack
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -261,6 +265,7 @@ fun RecentlyDeletedScreen(
                 }
             }
         }
+    }
     }
 
     if (showEmptyConfirm) {

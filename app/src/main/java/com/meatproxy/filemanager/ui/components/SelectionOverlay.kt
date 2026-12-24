@@ -2,10 +2,6 @@ package com.meatproxy.filemanager.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -13,7 +9,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +36,6 @@ import androidx.compose.material.icons.outlined.Pending
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -63,13 +58,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meatproxy.filemanager.data.model.FileItem
 import com.meatproxy.filemanager.data.tools.ArchiveEngine
+import com.meatproxy.filemanager.ui.motion.FmMotion
 import com.meatproxy.filemanager.ui.screens.supportsConvertOrCompress
 import com.meatproxy.filemanager.ui.theme.FmColors
+import com.meatproxy.filemanager.ui.theme.FmMaterial
+import com.meatproxy.filemanager.ui.theme.GlassRole
+import com.meatproxy.filemanager.ui.theme.LocalHazeState
+import com.meatproxy.filemanager.ui.theme.VisualStyle
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
 
 /**
- * HyperOS selection top bar matching the official screenshot:
- * Top-left "✕" close button, top-right Checklist (Select all), and collapsing
- * "1 item selected" / "N items selected" title.
+ * HyperOS selection top bar with scroll-linked glass backdrop and zero-recomposition transforms.
  */
 @Composable
 fun HyperOsSelectionTopBar(
@@ -80,94 +81,130 @@ fun HyperOsSelectionTopBar(
     onToggleSelectAll: () -> Unit
 ) {
     val title = if (selectedCount == 1) "1 item selected" else "$selectedCount items selected"
-    val buttonBg = FmColors.ToolbarButtonBg
+    val material = FmMaterial.current
+    val hazeState = LocalHazeState.current
+    val bgColor = FmColors.Background
+    val isGlass = material.effectiveStyle != VisualStyle.STANDARD
+    val shouldBlur = material.blurEnabledFor(GlassRole.TOP_BAR) && hazeState != null
+    val topBarTint = material.topBarContainerColor
+    val bottomEdgeColor = material.borderBottomEdge
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        FmColors.Background,
-                        FmColors.Background.copy(alpha = 0.96f),
-                        FmColors.Background.copy(alpha = 0.85f)
-                    )
-                )
+    val hazeStyle = remember(shouldBlur, topBarTint, material.blurRadius, material.noiseFactor) {
+        if (!shouldBlur) null
+        else HazeStyle(
+            backgroundColor = topBarTint,
+            tint = HazeTint(color = topBarTint),
+            blurRadius = material.blurRadius,
+            noiseFactor = material.noiseFactor
+        )
+    }
+
+    val chromeAlphaProvider: () -> Float = remember(collapseFraction) {
+        { FmMotion.smoothstep(0.20f, 0.92f, collapseFraction()) }
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (isGlass) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = chromeAlphaProvider() }
+                    .let { m ->
+                        if (hazeState != null && hazeStyle != null) {
+                            m.hazeChild(state = hazeState, style = hazeStyle)
+                        } else {
+                            m.background(topBarTint)
+                        }
+                    }
+                    .drawBehind {
+                        drawLine(
+                            color = bottomEdgeColor,
+                            start = Offset(0f, size.height),
+                            end = Offset(size.width, size.height),
+                            strokeWidth = 0.75.dp.toPx()
+                        )
+                    }
             )
-            .statusBarsPadding()
-    ) {
-        Box(
+        }
+
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = 14.dp)
+                .let { m ->
+                    if (!isGlass) {
+                        m.background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    bgColor,
+                                    bgColor.copy(alpha = 0.96f),
+                                    bgColor.copy(alpha = 0.85f)
+                                )
+                            )
+                        )
+                    } else {
+                        m
+                    }
+                }
+                .statusBarsPadding()
         ) {
-            // Top-left ✕ button
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .drawBehind {
-                        val a = collapseFraction().coerceIn(0f, 1f)
-                        if (a > 0.01f) drawCircle(color = buttonBg.copy(alpha = a))
-                    }
-                    .clickable(onClick = onClearSelection),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 14.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
+                ToolbarCircleButton(
+                    icon = Icons.Rounded.Close,
                     contentDescription = "Exit selection",
-                    tint = FmColors.TextPrimary,
-                    modifier = Modifier.size(24.dp)
+                    bgAlpha = chromeAlphaProvider,
+                    onClick = onClearSelection,
+                    iconSizeDp = 24,
+                    modifier = Modifier.align(Alignment.CenterStart)
                 )
-            }
 
-            // Collapsed centered title
-            Text(
-                text = title,
-                color = FmColors.TextPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .graphicsLayer {
-                        val p = collapseFraction().coerceIn(0f, 1f)
-                        alpha = p
-                        translationY = (1f - p) * 10f
-                    }
-            )
-
-            // Top-right Select-All Checklist button
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .drawBehind {
-                        val a = collapseFraction().coerceIn(0f, 1f)
-                        if (a > 0.01f) drawCircle(color = buttonBg.copy(alpha = a))
-                    }
-                    .clickable(onClick = onToggleSelectAll),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Checklist,
-                    contentDescription = if (allSelected) "Deselect all" else "Select all",
-                    tint = if (allSelected) FmColors.AccentBlue else FmColors.TextPrimary,
-                    modifier = Modifier.size(24.dp)
+                Text(
+                    text = title,
+                    color = FmColors.TextPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer {
+                            val p = chromeAlphaProvider()
+                            alpha = p
+                            translationY = (1f - p) * 10f
+                        }
                 )
+
+                val buttonBg = if (isGlass) material.chromeContainerColor else FmColors.ToolbarButtonBg
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .drawBehind {
+                            val a = chromeAlphaProvider()
+                            if (a > 0.01f) drawCircle(color = buttonBg.copy(alpha = buttonBg.alpha * a))
+                        }
+                        .clickable(onClick = onToggleSelectAll),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Checklist,
+                        contentDescription = if (allSelected) "Deselect all" else "Select all",
+                        tint = if (allSelected) FmColors.AccentBlue else FmColors.TextPrimary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Floating HyperOS selection pill (Copy · Move · Delete · More) + animated anchored "More" popup card
- * directly above the More button, matching the official HyperOS File Manager screenshot 1:1
- * while exposing all offline power-user features.
+ * Floating HyperOS selection pill (Share · Move · Delete · More) + spring-animated glass "More" popup.
  */
 @Composable
 fun FloatingSelectionOverlay(
@@ -204,11 +241,11 @@ fun FloatingSelectionOverlay(
 
     val single = selectedItems.singleOrNull()
     val bgColor = FmColors.Background
-    val isDark = FmColors.isDark
+    val reducedMotion = FmMotion.isReducedMotion
+    val isGlass = FmMaterial.current.effectiveStyle != VisualStyle.STANDARD
     val morePopupShape = RoundedCornerShape(26.dp)
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Click-outside dismiss layer when More popup is open
         if (visible && showMorePopup) {
             Box(
                 modifier = Modifier
@@ -221,7 +258,6 @@ fun FloatingSelectionOverlay(
             )
         }
 
-        // Animated "More" popup card anchored right above the More button (translucent like main bar)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -231,29 +267,25 @@ fun FloatingSelectionOverlay(
             AnimatedVisibility(
                 visible = visible && showMorePopup,
                 enter = scaleIn(
-                    initialScale = 0.65f,
+                    initialScale = if (reducedMotion) 0.98f else 0.68f,
                     transformOrigin = TransformOrigin(0.85f, 1f),
-                    animationSpec = spring(
-                        dampingRatio = 0.82f,
-                        stiffness = Spring.StiffnessMedium
-                    )
-                ) + fadeIn(tween(180, easing = FastOutSlowInEasing)),
+                    animationSpec = FmMotion.floatSpec(FmMotion.Springs.ModalSheet, reducedMotion)
+                ) + fadeIn(FmMotion.fadeSpec(160, reducedMotion)),
                 exit = scaleOut(
-                    targetScale = 0.65f,
+                    targetScale = if (reducedMotion) 0.98f else 0.72f,
                     transformOrigin = TransformOrigin(0.85f, 1f),
-                    animationSpec = tween(150, easing = FastOutSlowInEasing)
-                ) + fadeOut(tween(140))
+                    animationSpec = FmMotion.floatSpec(FmMotion.Springs.SnappyControl, reducedMotion)
+                ) + fadeOut(FmMotion.fadeSpec(130, reducedMotion))
             ) {
-                Surface(
-                    modifier = Modifier
-                        .width(236.dp)
-                        .border(1.dp, FmColors.BottomNavBorder, morePopupShape),
+                FmGlassSurface(
                     shape = morePopupShape,
-                    color = FmColors.PopupSurface,
-                    shadowElevation = if (isDark) 4.dp else 10.dp
+                    role = GlassRole.POPUP_AND_DIALOG,
+                    reactiveSheen = true,
+                    modifier = Modifier.width(236.dp)
                 ) {
                     Column(
                         modifier = Modifier
+                            .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
                             .padding(vertical = 8.dp)
                     ) {
@@ -368,11 +400,16 @@ fun FloatingSelectionOverlay(
             }
         }
 
-        // Floating bottom selection pill over gradient scrim (Move · Delete · More)
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
-            exit = fadeOut(tween(150)) + slideOutVertically { it / 2 },
+            enter = fadeIn(FmMotion.fadeSpec(160, reducedMotion)) + slideInVertically(
+                animationSpec = FmMotion.offsetSpec(FmMotion.Springs.ScreenPushOffset, reducedMotion),
+                initialOffsetY = { it / 2 }
+            ),
+            exit = fadeOut(FmMotion.fadeSpec(130, reducedMotion)) + slideOutVertically(
+                animationSpec = FmMotion.offsetSpec(FmMotion.Springs.ScreenPushOffset, reducedMotion),
+                targetOffsetY = { it / 2 }
+            ),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Box(
@@ -380,11 +417,19 @@ fun FloatingSelectionOverlay(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                bgColor.copy(alpha = 0.78f),
-                                bgColor.copy(alpha = 0.96f)
-                            )
+                            colors = if (isGlass) {
+                                listOf(
+                                    Color.Transparent,
+                                    bgColor.copy(alpha = 0.25f),
+                                    bgColor.copy(alpha = 0.55f)
+                                )
+                            } else {
+                                listOf(
+                                    Color.Transparent,
+                                    bgColor.copy(alpha = 0.78f),
+                                    bgColor.copy(alpha = 0.96f)
+                                )
+                            }
                         )
                     )
                     .navigationBarsPadding()
@@ -392,17 +437,16 @@ fun FloatingSelectionOverlay(
                     .padding(top = 18.dp, bottom = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
+                FmGlassSurface(
                     shape = RoundedCornerShape(32.dp),
-                    color = FmColors.BottomNavBg,
-                    shadowElevation = if (isDark) 4.dp else 10.dp
+                    role = GlassRole.FLOATING_CHROME,
+                    reactiveSheen = true,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(62.dp)
-                            .clip(RoundedCornerShape(32.dp))
-                            .border(1.dp, FmColors.BottomNavBorder, RoundedCornerShape(32.dp))
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

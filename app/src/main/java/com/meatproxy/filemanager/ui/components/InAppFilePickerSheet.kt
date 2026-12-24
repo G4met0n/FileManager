@@ -95,10 +95,9 @@ fun InAppFilePickerSheet(
         )
     }
 
-    ModalBottomSheet(
+    FmModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = FmColors.DialogSurface
+        sheetState = sheetState
     ) {
         Column(
             modifier = Modifier

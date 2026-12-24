@@ -58,6 +58,17 @@ fun SourceScreen(
     val allVisiblePaths = remember(groups) { groups.flatMap { g -> g.items.map { it.path } } }
     val allSelected = allVisiblePaths.isNotEmpty() && allVisiblePaths.all { it in selectedPaths }
 
+    val reducedMotion = com.meatproxy.filemanager.ui.motion.FmMotion.isReducedMotion
+    val placementSpec = com.meatproxy.filemanager.ui.motion.FmMotion.offsetSpec(
+        com.meatproxy.filemanager.ui.motion.FmMotion.Springs.ListReorderOffset,
+        reducedMotion
+    )
+    val itemFadeSpec = com.meatproxy.filemanager.ui.motion.FmMotion.fadeSpec(160, reducedMotion)
+
+    com.meatproxy.filemanager.ui.motion.InteractiveBackContainer(
+        enabled = !isSelectionMode && activePopup == ActivePopup.NONE,
+        onBack = onBack
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -127,7 +138,11 @@ fun SourceScreen(
                                         else onSelectPaths(groupPaths)
                                     },
                                     onClick = { collapsedGroups[group.id] = isExpanded },
-                                    modifier = Modifier.animateItem()
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = itemFadeSpec,
+                                        placementSpec = placementSpec,
+                                        fadeOutSpec = itemFadeSpec
+                                    )
                                 )
                             }
                             if (isExpanded) {
@@ -148,7 +163,11 @@ fun SourceScreen(
                                         },
                                         onItemLongClick = {},
                                         dragSelectState = dragSelectState,
-                                        modifier = Modifier.animateItem()
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = itemFadeSpec,
+                                            placementSpec = placementSpec,
+                                            fadeOutSpec = itemFadeSpec
+                                        )
                                     )
                                 }
                             }
@@ -188,5 +207,6 @@ fun SourceScreen(
                 )
             }
         )
+    }
     }
 }

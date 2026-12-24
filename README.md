@@ -6,7 +6,7 @@ A fast, offline-first, HyperOS-inspired Android file manager built with **Kotlin
 
 ## Download
 
-- **Direct APK Download:** [FileManager-v1.1.0-release.apk](https://github.com/G4met0n/FileManager/raw/main/releases/FileManager-v1.1.0-release.apk) (6.8 MB)
+- **Direct APK Download:** [FileManager-v1.2.0-release.apk](https://github.com/G4met0n/FileManager/raw/main/releases/FileManager-v1.2.0-release.apk) (6.8 MB)
 - **All Releases:** [GitHub Releases](https://github.com/G4met0n/FileManager/releases)
 
 > **Requirements:** Android 8.0 (API 26) or higher.  
@@ -17,8 +17,9 @@ A fast, offline-first, HyperOS-inspired Android file manager built with **Kotlin
 ## Features
 
 ### Core Browsing & UX
-- **HyperOS-Inspired UI** with full **Dark Theme**, **Light Theme**, and **Follow System** mode.
-- **60 FPS Performance** with swipeable **Recent ↔ Browse** liquid-glass navigation pill, draggable fast scroller, drag-to-select multi-selection, and translucent action bars.
+- **HyperOS 4–Inspired Motion & iOS Fluid Physics**: Interruptible spring animations with velocity handoff on the swipeable **Recent ↔ Browse** floating pill, Android 13+ predictive edge-back with corner morphing, Search FAB ↔ Search pill shared-bounds morph, directional folder drill-down transitions, non-linear scroll-linked header collapse, and fast-scroll-safe staggered list/grid reveals.
+- **Customizable Visual Style & Glass Materials**: Switch between **Standard (Solid)**, **Frosted Glass** (hardware backdrop blur + hairline borders), and **Liquid Glass** (layered optical depth + AGSL specular sheen on Android 13+), in both **Dark**, **Light**, and **Follow System** themes.
+- **Performance Mode**: One-tap toggle in Settings to disable all glass blur, shaders, and spring/morph animations for lower-end devices and maximum battery life (with automatic fallbacks on older Android versions, low-RAM devices, and Battery Saver).
 - **Clean, Collapsible Sources**: GitHub is always one tap away; Cloud & Servers, SAF App Folders, and Shizuku only appear when configured or active, and collapse cleanly.
 
 ### Power-User Tools

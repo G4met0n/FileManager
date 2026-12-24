@@ -57,8 +57,13 @@ import com.meatproxy.filemanager.data.tools.ContentSearchMatch
 import com.meatproxy.filemanager.data.util.FileFormatters
 import com.meatproxy.filemanager.ui.components.EmptyFolderState
 import com.meatproxy.filemanager.ui.components.FileListItem
+import com.meatproxy.filemanager.ui.components.FmGlassSurface
 import com.meatproxy.filemanager.ui.components.JustASecLoadingState
+import com.meatproxy.filemanager.ui.motion.InteractiveBackContainer
+import com.meatproxy.filemanager.ui.motion.SharedTransitionKeys
+import com.meatproxy.filemanager.ui.motion.fmSharedBounds
 import com.meatproxy.filemanager.ui.theme.FmColors
+import com.meatproxy.filemanager.ui.theme.GlassRole
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -98,6 +103,12 @@ fun SearchScreen(
     val isShowingResults = query.isNotBlank() || hasActiveFilter
     val isSelectionMode = selectedPaths.isNotEmpty()
 
+    InteractiveBackContainer(
+        onBack = {
+            keyboard?.hide()
+            onBack()
+        }
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -113,81 +124,96 @@ fun SearchScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(FmColors.ToolbarButtonBg)
-                    .clickable {
-                        keyboard?.hide()
-                        onBack()
-                    },
-                contentAlignment = Alignment.Center
+            FmGlassSurface(
+                shape = CircleShape,
+                role = GlassRole.FLOATING_CHROME,
+                containerColorOverride = FmColors.ToolbarButtonBg,
+                shadowElevation = 0.dp,
+                modifier = Modifier.size(42.dp)
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = "Back",
-                    tint = FmColors.TextPrimary,
-                    modifier = Modifier.size(26.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable {
+                            keyboard?.hide()
+                            onBack()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = FmColors.TextPrimary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            Row(
+            FmGlassSurface(
+                shape = RoundedCornerShape(22.dp),
+                role = GlassRole.FLOATING_CHROME,
+                containerColorOverride = FmColors.SearchFieldBg,
+                shadowElevation = 0.dp,
+                reactiveSheen = true,
                 modifier = Modifier
                     .weight(1f)
                     .height(44.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(FmColors.SearchFieldBg)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fmSharedBounds(SharedTransitionKeys.SEARCH_CONTAINER)
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = null,
-                    tint = FmColors.TextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = if (insideFiles) "Search inside text, code & PDFs" else "Search files",
-                            color = FmColors.TextSecondary,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = FmColors.TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = if (insideFiles) "Search inside text, code & PDFs" else "Search files",
+                                color = FmColors.TextSecondary,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = FmColors.TextPrimary,
+                                fontSize = 16.sp
+                            ),
+                            cursorBrush = SolidColor(FmColors.AccentBlue),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
                         )
                     }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = FmColors.TextPrimary,
-                            fontSize = 16.sp
-                        ),
-                        cursorBrush = SolidColor(FmColors.AccentBlue),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Clear",
-                        tint = FmColors.TextSecondary,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable { onQueryChange("") }
-                    )
+                    if (query.isNotEmpty()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Clear",
+                            tint = FmColors.TextSecondary,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { onQueryChange("") }
+                        )
+                    }
                 }
             }
         }
@@ -421,6 +447,7 @@ fun SearchScreen(
                 }
             }
         }
+    }
     }
 }
 

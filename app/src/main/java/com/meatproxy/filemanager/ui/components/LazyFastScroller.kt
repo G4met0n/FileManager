@@ -1,16 +1,16 @@
 package com.meatproxy.filemanager.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,24 +32,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meatproxy.filemanager.ui.motion.FmMotion
 import com.meatproxy.filemanager.ui.theme.FmColors
+import com.meatproxy.filemanager.ui.theme.GlassRole
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
  * Interactive, draggable HyperOS fast-scroller for LazyColumn (§1.5, §9.17).
- * - Tracks list scroll position smoothly along the vertical track (offset phase, 60 FPS).
- * - Dragging the thumb scrubs accurately through the list and shows a floating section label pill.
- * - Auto-hides when content fits on screen or 1.2 s after scrolling/dragging stops.
+ * Uses GPU-composited translationY + FmGlassSurface so scrolling stays locked at 60/120 FPS.
  */
 @Composable
 fun LazyFastScroller(
@@ -62,6 +61,7 @@ fun LazyFastScroller(
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val reducedMotion = FmMotion.isReducedMotion
 
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
@@ -126,28 +126,32 @@ fun LazyFastScroller(
 
         AnimatedVisibility(
             visible = isVisible && isScrollable,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(250)),
+            enter = fadeIn(FmMotion.fadeSpec(140, reducedMotion)),
+            exit = fadeOut(FmMotion.fadeSpec(220, reducedMotion)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset {
-                    IntOffset(0, (activeFraction * trackHeightPx).roundToInt())
+                .graphicsLayer {
+                    translationY = activeFraction * trackHeightPx
                 }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(end = 6.dp)
             ) {
-                // Floating section pill while actively dragging
                 AnimatedVisibility(
                     visible = isDragging && !currentLabel.isNullOrBlank(),
-                    enter = fadeIn(tween(120)),
-                    exit = fadeOut(tween(160))
+                    enter = fadeIn(FmMotion.fadeSpec(120, reducedMotion)) + scaleIn(
+                        initialScale = if (reducedMotion) 1f else 0.86f,
+                        animationSpec = FmMotion.floatSpec(FmMotion.Springs.PillFluid, reducedMotion)
+                    ),
+                    exit = fadeOut(FmMotion.fadeSpec(140, reducedMotion)) + scaleOut(
+                        targetScale = if (reducedMotion) 1f else 0.9f,
+                        animationSpec = FmMotion.floatSpec(FmMotion.Springs.SnappyControl, reducedMotion)
+                    )
                 ) {
-                    Surface(
+                    FmGlassSurface(
                         shape = RoundedCornerShape(18.dp),
-                        color = FmColors.PopupSurface,
-                        shadowElevation = 6.dp
+                        role = GlassRole.FLOATING_CHROME
                     ) {
                         Text(
                             text = currentLabel.orEmpty(),
@@ -165,7 +169,6 @@ fun LazyFastScroller(
                     Spacer(modifier = Modifier.width(8.dp))
                 }
 
-                // Generous touch target around the 38dp round thumb
                 Box(
                     modifier = Modifier
                         .size(width = 48.dp, height = touchHeightDp)
@@ -193,13 +196,16 @@ fun LazyFastScroller(
                         },
                     contentAlignment = Alignment.CenterEnd
                 ) {
-                    Surface(
-                        modifier = Modifier.size(thumbSizeDp),
+                    FmGlassSurface(
                         shape = CircleShape,
-                        color = FmColors.FastScrollerBg,
-                        shadowElevation = if (FmColors.isDark) 4.dp else 6.dp
+                        role = GlassRole.FLOATING_CHROME,
+                        containerColorOverride = FmColors.FastScrollerBg,
+                        modifier = Modifier.size(thumbSizeDp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.UnfoldMore,
                                 contentDescription = "Fast scroll",

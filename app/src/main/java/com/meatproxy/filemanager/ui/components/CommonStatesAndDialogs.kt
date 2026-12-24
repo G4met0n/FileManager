@@ -2,22 +2,16 @@ package com.meatproxy.filemanager.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -75,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -87,24 +81,29 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.meatproxy.filemanager.data.model.FileItem
 import com.meatproxy.filemanager.data.util.FileFormatters
+import com.meatproxy.filemanager.ui.motion.FmMotion
 import com.meatproxy.filemanager.ui.theme.FmColors
+import com.meatproxy.filemanager.ui.theme.FmMaterial
+import com.meatproxy.filemanager.ui.theme.GlassRole
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
- * Tactile spring press scale modifier for Browse tiles and cards (§5.2).
+ * Tactile GPU-composited spring press scale modifier for Browse tiles and cards (§5.2).
+ * Automatically bypassed under Performance Mode / Reduced Motion.
  */
 fun Modifier.pressScale(
     interactionSource: MutableInteractionSource,
     pressedScale: Float = 0.96f
 ): Modifier = composed {
+    val reducedMotion = FmMotion.isReducedMotion
+    if (reducedMotion) return@composed this
+
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.7f,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = FmMotion.Springs.SnappyControl,
         label = "press_scale"
     )
     this.graphicsLayer {
@@ -183,22 +182,30 @@ fun EmptyFolderState(
     }
 }
 
+/**
+ * GPU-composited HyperOS / iOS spring switch.
+ * Uses graphicsLayer translationX + subtle mid-travel pill stretch (zero layout thrash).
+ */
 @Composable
 fun HyperOsSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = FmMotion.isReducedMotion
+    val density = LocalDensity.current
     val trackColor by animateColorAsState(
         targetValue = if (checked) FmColors.SwitchTrackOn else FmColors.SwitchTrackOff,
-        animationSpec = tween(200),
+        animationSpec = tween(if (reducedMotion) 80 else 180),
         label = "switch_track"
     )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 3.dp,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+    val progress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = FmMotion.floatSpec(FmMotion.Springs.SnappyControl, reducedMotion),
         label = "switch_thumb"
     )
+    val startPx = with(density) { 3.dp.toPx() }
+    val travelPx = with(density) { 19.dp.toPx() }
 
     Box(
         modifier = modifier
@@ -215,8 +222,14 @@ fun HyperOsSwitch(
     ) {
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
                 .size(20.dp)
+                .graphicsLayer {
+                    val p = progress.coerceIn(0f, 1f)
+                    translationX = startPx + p * travelPx
+                    val mid = 1f - abs(p - 0.5f) * 2f
+                    scaleX = if (reducedMotion) 1f else 1f + mid * 0.14f
+                    scaleY = if (reducedMotion) 1f else 1f - mid * 0.06f
+                }
                 .clip(CircleShape)
                 .background(Color.White)
         )
@@ -224,22 +237,37 @@ fun HyperOsSwitch(
 }
 
 /**
- * Animated modal dialog wrapper (§9.14):
- * Scrim fades 0 -> 0.6f, card scales 0.88 -> 1.0f with smooth reverse exit on dismiss.
+ * Interruptible spring-driven modal dialog wrapper (§9.14):
+ * Uses a single [Animatable] progress (0f -> 1f) rendered in GPU graphicsLayer so dismissing
+ * mid-open smoothly reverses from the exact current scale & alpha without hardcoded delays.
  */
 @Composable
 private fun AnimatedModalDialog(
     onDismiss: () -> Unit,
     content: @Composable (dismissWithAnimation: () -> Unit) -> Unit
 ) {
-    val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
+    val reducedMotion = FmMotion.isReducedMotion
+    val progress = remember { Animatable(if (reducedMotion) 1f else 0f) }
     val scope = rememberCoroutineScope()
+    var isDismissing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!reducedMotion) {
+            progress.animateTo(1f, animationSpec = FmMotion.Springs.ModalSheet)
+        }
+    }
 
     val dismissWithAnimation: () -> Unit = {
-        scope.launch {
-            visibleState.targetState = false
-            delay(180)
-            onDismiss()
+        if (!isDismissing) {
+            isDismissing = true
+            if (reducedMotion) {
+                onDismiss()
+            } else {
+                scope.launch {
+                    progress.animateTo(0f, animationSpec = FmMotion.Springs.SnappyControl)
+                    onDismiss()
+                }
+            }
         }
     }
 
@@ -254,33 +282,26 @@ private fun AnimatedModalDialog(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            AnimatedVisibility(
-                visibleState = visibleState,
-                enter = fadeIn(tween(220)),
-                exit = fadeOut(tween(180))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.60f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = dismissWithAnimation
-                        )
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
+                    .background(Color.Black.copy(alpha = 0.58f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = dismissWithAnimation
+                    )
+            )
 
-            AnimatedVisibility(
-                visibleState = visibleState,
-                enter = scaleIn(
-                    initialScale = 0.88f,
-                    animationSpec = tween(240, easing = FastOutSlowInEasing)
-                ) + fadeIn(tween(200)),
-                exit = scaleOut(
-                    targetScale = 0.90f,
-                    animationSpec = tween(170, easing = FastOutSlowInEasing)
-                ) + fadeOut(tween(160))
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val p = progress.value.coerceIn(0f, 1f)
+                    alpha = p
+                    val s = if (reducedMotion) 1f else 0.90f + 0.10f * p
+                    scaleX = s
+                    scaleY = s
+                }
             ) {
                 content(dismissWithAnimation)
             }
@@ -312,15 +333,18 @@ fun TextInputModalDialog(
     }
 
     AnimatedModalDialog(onDismiss = onDismiss) { dismissAnimated ->
-        Surface(
+        FmGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(28.dp),
-            color = FmColors.DialogSurface
+            role = GlassRole.POPUP_AND_DIALOG,
+            containerColorOverride = FmMaterial.current.dialogContainerColor
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -421,15 +445,18 @@ fun ConfirmActionDialog(
     onConfirm: () -> Unit
 ) {
     AnimatedModalDialog(onDismiss = onDismiss) { dismissAnimated ->
-        Surface(
+        FmGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(28.dp),
-            color = FmColors.DialogSurface
+            role = GlassRole.POPUP_AND_DIALOG,
+            containerColorOverride = FmMaterial.current.dialogContainerColor
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -490,14 +517,19 @@ fun FileDetailsDialog(
     onDismiss: () -> Unit
 ) {
     AnimatedModalDialog(onDismiss = onDismiss) { dismissAnimated ->
-        Surface(
+        FmGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(28.dp),
-            color = FmColors.DialogSurface
+            role = GlassRole.POPUP_AND_DIALOG,
+            containerColorOverride = FmMaterial.current.dialogContainerColor
         ) {
-            Column(modifier = Modifier.padding(22.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp)
+            ) {
                 Text(
                     text = "Details",
                     color = FmColors.TextPrimary,
@@ -625,39 +657,43 @@ fun StoragePermissionBanner(
     onGrantClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    FmCardContainer(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(FmColors.SurfaceCard)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        cornerRadius = 18.dp
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Storage access needed",
-                color = FmColors.TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Allow access to browse and manage your device files offline.",
-                color = FmColors.TextSecondary,
-                fontSize = 12.sp
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Box(
+        Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(18.dp))
-                .background(FmColors.AccentBlueButton)
-                .clickable(onClick = onGrantClick)
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = "Allow", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Storage access needed",
+                    color = FmColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Allow access to browse and manage your device files offline.",
+                    color = FmColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(FmColors.AccentBlueButton)
+                    .clickable(onClick = onGrantClick)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(text = "Allow", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }
@@ -667,26 +703,32 @@ fun FastScrollHandle(
     visible: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = FmMotion.isReducedMotion
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(150)),
-        exit = fadeOut(tween(250)),
+        enter = fadeIn(FmMotion.fadeSpec(150, reducedMotion)),
+        exit = fadeOut(FmMotion.fadeSpec(250, reducedMotion)),
         modifier = modifier
     ) {
-        Box(
+        FmGlassSurface(
             modifier = Modifier
                 .padding(end = 6.dp)
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(FmColors.FastScrollerBg),
-            contentAlignment = Alignment.Center
+                .size(34.dp),
+            shape = CircleShape,
+            role = GlassRole.FLOATING_CHROME,
+            containerColorOverride = FmColors.FastScrollerBg
         ) {
-            Icon(
-                imageVector = Icons.Rounded.UnfoldMore,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(18.dp)
-            )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.UnfoldMore,
+                    contentDescription = null,
+                    tint = FmColors.FastScrollerIcon,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

@@ -2,15 +2,10 @@ package com.meatproxy.filemanager.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -46,7 +40,9 @@ import com.meatproxy.filemanager.data.model.SortBy
 import com.meatproxy.filemanager.data.model.SortConfig
 import com.meatproxy.filemanager.data.model.SortOrder
 import com.meatproxy.filemanager.data.model.ViewMode
+import com.meatproxy.filemanager.ui.motion.FmMotion
 import com.meatproxy.filemanager.ui.theme.FmColors
+import com.meatproxy.filemanager.ui.theme.GlassRole
 
 enum class ActivePopup {
     NONE,
@@ -55,8 +51,8 @@ enum class ActivePopup {
 }
 
 /**
- * In-window animated popup host supporting smooth 60fps enter, exit, and simultaneous
- * popup-to-popup cross-animations (e.g. Sliders <-> Kebab in one tap) (§3.4, §3.5, §9.4–9.6).
+ * In-window animated popup host supporting smooth 60/120fps spring enter, spring exit,
+ * and simultaneous popup-to-popup cross-animations (Sliders <-> Kebab in one tap).
  */
 @Composable
 fun AnimatedPopupOverlay(
@@ -72,8 +68,6 @@ fun AnimatedPopupOverlay(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Click-outside dismiss scrim positioned below the 56dp toolbar so tapping
-        // the other toolbar icon switches popups directly with a cross-animation.
         if (activePopup != ActivePopup.NONE) {
             Box(
                 modifier = Modifier
@@ -88,7 +82,6 @@ fun AnimatedPopupOverlay(
             )
         }
 
-        // View / Sort popup anchored under Sliders icon (end = 56dp)
         if (viewSortContent != null) {
             Box(
                 modifier = Modifier
@@ -104,7 +97,6 @@ fun AnimatedPopupOverlay(
             }
         }
 
-        // Kebab popup anchored under Kebab icon (end = 14dp)
         if (kebabContent != null) {
             Box(
                 modifier = Modifier
@@ -128,34 +120,31 @@ private fun AnimatedPopupSurface(
     width: Dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isDark = FmColors.isDark
+    val reducedMotion = FmMotion.isReducedMotion
     val shape = RoundedCornerShape(22.dp)
     AnimatedVisibility(
         visible = visible,
         enter = scaleIn(
-            initialScale = 0.65f,
+            initialScale = if (reducedMotion) 0.98f else 0.68f,
             transformOrigin = TransformOrigin(1f, 0f),
-            animationSpec = spring(
-                dampingRatio = 0.82f,
-                stiffness = Spring.StiffnessMedium
-            )
-        ) + fadeIn(tween(180, easing = FastOutSlowInEasing)),
+            animationSpec = FmMotion.floatSpec(FmMotion.Springs.ModalSheet, reducedMotion)
+        ) + fadeIn(FmMotion.fadeSpec(160, reducedMotion)),
         exit = scaleOut(
-            targetScale = 0.65f,
+            targetScale = if (reducedMotion) 0.98f else 0.72f,
             transformOrigin = TransformOrigin(1f, 0f),
-            animationSpec = tween(150, easing = FastOutSlowInEasing)
-        ) + fadeOut(tween(140))
+            animationSpec = FmMotion.floatSpec(FmMotion.Springs.SnappyControl, reducedMotion)
+        ) + fadeOut(FmMotion.fadeSpec(130, reducedMotion))
     ) {
-        Surface(
-            modifier = Modifier
-                .width(width)
-                .border(1.dp, FmColors.BottomNavBorder, shape),
+        FmGlassSurface(
             shape = shape,
-            color = FmColors.PopupSurface,
-            shadowElevation = if (isDark) 4.dp else 10.dp
+            role = GlassRole.POPUP_AND_DIALOG,
+            reactiveSheen = true,
+            modifier = Modifier.width(width)
         ) {
             Column(
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
                 content = content
             )
         }

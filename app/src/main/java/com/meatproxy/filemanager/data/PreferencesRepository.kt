@@ -15,6 +15,7 @@ import com.meatproxy.filemanager.data.model.SortConfig
 import com.meatproxy.filemanager.data.model.SortOrder
 import com.meatproxy.filemanager.data.model.ViewMode
 import com.meatproxy.filemanager.ui.theme.ThemeMode
+import com.meatproxy.filemanager.ui.theme.VisualStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -26,6 +27,8 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val VISUAL_STYLE = stringPreferencesKey("visual_style")
+        val PERFORMANCE_MODE = booleanPreferencesKey("performance_mode")
         val HIDE_SYSTEM_AND_APP = booleanPreferencesKey("hide_system_and_app_files")
         val HIDE_ALBUMS_AND_SCREENSHOTS = booleanPreferencesKey("hide_albums_and_screenshots")
         val SHOW_HIDDEN_FILES = booleanPreferencesKey("show_hidden_files")
@@ -46,6 +49,15 @@ class PreferencesRepository(private val context: Context) {
     val themeMode: Flow<ThemeMode> = context.fileManagerDataStore.data.map { prefs ->
         prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
+    }
+
+    val visualStyle: Flow<VisualStyle> = context.fileManagerDataStore.data.map { prefs ->
+        prefs[Keys.VISUAL_STYLE]?.let { runCatching { VisualStyle.valueOf(it) }.getOrNull() }
+            ?: VisualStyle.STANDARD
+    }
+
+    val performanceMode: Flow<Boolean> = context.fileManagerDataStore.data.map { prefs ->
+        prefs[Keys.PERFORMANCE_MODE] ?: false
     }
 
     val displaySettings: Flow<DisplaySettings> = context.fileManagerDataStore.data.map { prefs ->
@@ -83,6 +95,14 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.fileManagerDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setVisualStyle(style: VisualStyle) {
+        context.fileManagerDataStore.edit { it[Keys.VISUAL_STYLE] = style.name }
+    }
+
+    suspend fun setPerformanceMode(enabled: Boolean) {
+        context.fileManagerDataStore.edit { it[Keys.PERFORMANCE_MODE] = enabled }
     }
 
     suspend fun setHideSystemAndAppFiles(enabled: Boolean) {
