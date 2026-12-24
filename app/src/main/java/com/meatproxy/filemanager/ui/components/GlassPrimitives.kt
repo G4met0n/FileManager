@@ -59,8 +59,8 @@ private const val LIQUID_GLASS_SHEEN_AGSL = """
 uniform float2 uSize;
 uniform float2 uTouch;
 uniform float uTouchAlpha;
-uniform half4 uSheenColor;
-uniform half4 uRimColor;
+layout(color) uniform half4 uSheenColor;
+layout(color) uniform half4 uRimColor;
 
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
@@ -91,15 +91,26 @@ fun FmGlassSurface(
     containerColorOverride: Color? = null,
     shadowElevation: Dp? = null,
     reactiveSheen: Boolean = false,
+    enableBackdropBlur: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val material = FmMaterial.current
-    val hazeState = LocalHazeState.current
+    val hazeState = if (enableBackdropBlur) LocalHazeState.current else null
     val isDark = material.isDark
     val effectiveStyle = material.effectiveStyle
 
-    val baseColor = containerColorOverride ?: material.containerColorFor(role)
-    val shouldBlur = material.blurEnabledFor(role) && hazeState != null
+    val rawColor = containerColorOverride ?: material.containerColorFor(role)
+    val shouldBlur = enableBackdropBlur &&
+        material.blurEnabledFor(role) &&
+        hazeState != null &&
+        rawColor != Color.Unspecified
+    val baseColor = if (!shouldBlur && effectiveStyle != VisualStyle.STANDARD && rawColor != Color.Unspecified) {
+        // When live backdrop blur is not active (e.g. inside NavHost or separate Dialog window),
+        // keep a crisp translucent glass fill with guaranteed text contrast.
+        rawColor.copy(alpha = rawColor.alpha.coerceAtLeast(0.88f))
+    } else {
+        rawColor
+    }
     val resolvedShadow = shadowElevation ?: when {
         effectiveStyle == VisualStyle.STANDARD && isDark -> if (role == GlassRole.POPUP_AND_DIALOG) 4.dp else 0.dp
         isDark -> 6.dp

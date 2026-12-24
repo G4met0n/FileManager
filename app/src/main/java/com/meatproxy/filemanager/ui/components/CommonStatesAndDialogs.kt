@@ -339,7 +339,8 @@ fun TextInputModalDialog(
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(28.dp),
             role = GlassRole.POPUP_AND_DIALOG,
-            containerColorOverride = FmMaterial.current.dialogContainerColor
+            containerColorOverride = FmMaterial.current.dialogContainerColor,
+            enableBackdropBlur = false
         ) {
             Column(
                 modifier = Modifier
@@ -451,7 +452,8 @@ fun ConfirmActionDialog(
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(28.dp),
             role = GlassRole.POPUP_AND_DIALOG,
-            containerColorOverride = FmMaterial.current.dialogContainerColor
+            containerColorOverride = FmMaterial.current.dialogContainerColor,
+            enableBackdropBlur = false
         ) {
             Column(
                 modifier = Modifier
@@ -523,7 +525,8 @@ fun FileDetailsDialog(
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(28.dp),
             role = GlassRole.POPUP_AND_DIALOG,
-            containerColorOverride = FmMaterial.current.dialogContainerColor
+            containerColorOverride = FmMaterial.current.dialogContainerColor,
+            enableBackdropBlur = false
         ) {
             Column(
                 modifier = Modifier

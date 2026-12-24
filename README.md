@@ -6,7 +6,7 @@ A fast, offline-first, HyperOS-inspired Android file manager built with **Kotlin
 
 ## Download
 
-- **Direct APK Download:** [FileManager-v1.2.0-release.apk](https://github.com/G4met0n/FileManager/raw/main/releases/FileManager-v1.2.0-release.apk) (6.8 MB)
+- **Direct APK Download:** [FileManager-v1.2.1-release.apk](https://github.com/G4met0n/FileManager/raw/main/releases/FileManager-v1.2.1-release.apk) (6.8 MB)
 - **All Releases:** [GitHub Releases](https://github.com/G4met0n/FileManager/releases)
 
 > **Requirements:** Android 8.0 (API 26) or higher.  

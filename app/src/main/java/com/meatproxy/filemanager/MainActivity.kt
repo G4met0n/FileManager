@@ -318,13 +318,13 @@ private fun FileManagerRoot(
     }
 
     val reducedMotion = FmMotion.isReducedMotion
+    val useRootHaze = com.meatproxy.filemanager.ui.theme.FmMaterial.current.useBackdropBlur
     val rootHazeState = remember { HazeState() }
 
     @Suppress("EXPERIMENTAL_API_USAGE")
     SharedTransitionLayout {
         CompositionLocalProvider(
-            LocalSharedTransitionScope provides this,
-            LocalHazeState provides rootHazeState
+            LocalSharedTransitionScope provides this
         ) {
             Box(
                 modifier = Modifier
@@ -336,7 +336,7 @@ private fun FileManagerRoot(
                     startDestination = Routes.RECENT,
                     modifier = Modifier
                         .fillMaxSize()
-                        .haze(state = rootHazeState),
+                        .let { m -> if (useRootHaze) m.haze(state = rootHazeState) else m },
                     enterTransition = {
                         if (reducedMotion) {
                             fadeIn(FmMotion.fadeSpec(90, true))
@@ -1065,74 +1065,80 @@ private fun FileManagerRoot(
             }
         }
 
-        FloatingBottomNavigation(
-            visible = showBottomBar,
-            selectedTab = activeMainTab,
-            onSelectTab = { tab ->
-                val target = if (tab == MainTab.RECENT) Routes.RECENT else Routes.BROWSE
-                if (currentRoute != target) {
-                    navController.navigate(target) {
-                        popUpTo(Routes.RECENT) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
-            },
-            onSearchClick = {
-                viewModel.clearSearch()
-                navController.navigate(Routes.SEARCH)
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
-
         val showSelectionOverlay = selectedPaths.isNotEmpty() && currentRoute != Routes.RECENTLY_DELETED
-        FloatingSelectionOverlay(
-            visible = showSelectionOverlay,
-            selectedItems = selectedItems,
-            allFavorites = allSelectedAreFavorites,
-            onShare = { viewModel.shareSelectedFiles() },
-            onCopy = { viewModel.startClipboard(ClipboardAction.COPY) },
-            onCopyToClipboard = { viewModel.copySelectedToClipboard() },
-            onMove = { viewModel.startClipboard(ClipboardAction.MOVE) },
-            onDelete = { showDeleteConfirmDialog = true },
-            onToggleFavorite = { viewModel.toggleSelectedFavorites() },
-            onRename = { showRenameDialog = true },
-            onBatchRename = {
-                val files = selectedItems.map { File(it.path) }
-                viewModel.clearSelection()
-                batchRenameFiles = files
-            },
-            onConvertCompress = { single ->
-                viewModel.clearSelection()
-                convertItem = single
-            },
-            onExtractArchive = { single ->
-                viewModel.clearSelection()
-                extractArchiveFile = File(single.path)
-            },
-            onCreateArchive = {
-                val files = selectedItems.map { File(it.path) }
-                viewModel.clearSelection()
-                createArchiveFiles = files
-            },
-            onHashMetadata = { single ->
-                viewModel.clearSelection()
-                navController.navigate("hash_metadata/${Uri.encode(single.path)}")
-            },
-            onCodeHexViewer = { single ->
-                viewModel.clearSelection()
-                navController.navigate("code_hex_viewer/${Uri.encode(single.path)}/0")
-            },
-            onCompareSyncFolder = { folder ->
-                viewModel.clearSelection()
-                navController.navigate("folder_sync/${Uri.encode(folder.path)}")
-            },
-            onDetails = { single ->
-                detailsItem = single
-            },
-            onClearSelection = { viewModel.clearSelection() },
-            modifier = Modifier.fillMaxSize()
-        )
+        // Only direct siblings of NavHost receive rootHazeState so Modifier.hazeChild
+        // is guaranteed never to be a descendant of Modifier.haze(rootHazeState).
+        CompositionLocalProvider(
+            LocalHazeState provides if (useRootHaze) rootHazeState else null
+        ) {
+            FloatingBottomNavigation(
+                visible = showBottomBar,
+                selectedTab = activeMainTab,
+                onSelectTab = { tab ->
+                    val target = if (tab == MainTab.RECENT) Routes.RECENT else Routes.BROWSE
+                    if (currentRoute != target) {
+                        navController.navigate(target) {
+                            popUpTo(Routes.RECENT) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                },
+                onSearchClick = {
+                    viewModel.clearSearch()
+                    navController.navigate(Routes.SEARCH)
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+
+            FloatingSelectionOverlay(
+                visible = showSelectionOverlay,
+                selectedItems = selectedItems,
+                allFavorites = allSelectedAreFavorites,
+                onShare = { viewModel.shareSelectedFiles() },
+                onCopy = { viewModel.startClipboard(ClipboardAction.COPY) },
+                onCopyToClipboard = { viewModel.copySelectedToClipboard() },
+                onMove = { viewModel.startClipboard(ClipboardAction.MOVE) },
+                onDelete = { showDeleteConfirmDialog = true },
+                onToggleFavorite = { viewModel.toggleSelectedFavorites() },
+                onRename = { showRenameDialog = true },
+                onBatchRename = {
+                    val files = selectedItems.map { File(it.path) }
+                    viewModel.clearSelection()
+                    batchRenameFiles = files
+                },
+                onConvertCompress = { single ->
+                    viewModel.clearSelection()
+                    convertItem = single
+                },
+                onExtractArchive = { single ->
+                    viewModel.clearSelection()
+                    extractArchiveFile = File(single.path)
+                },
+                onCreateArchive = {
+                    val files = selectedItems.map { File(it.path) }
+                    viewModel.clearSelection()
+                    createArchiveFiles = files
+                },
+                onHashMetadata = { single ->
+                    viewModel.clearSelection()
+                    navController.navigate("hash_metadata/${Uri.encode(single.path)}")
+                },
+                onCodeHexViewer = { single ->
+                    viewModel.clearSelection()
+                    navController.navigate("code_hex_viewer/${Uri.encode(single.path)}/0")
+                },
+                onCompareSyncFolder = { folder ->
+                    viewModel.clearSelection()
+                    navController.navigate("folder_sync/${Uri.encode(folder.path)}")
+                },
+                onDetails = { single ->
+                    detailsItem = single
+                },
+                onClearSelection = { viewModel.clearSelection() },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         if (showAddMountSheet) {
             com.meatproxy.filemanager.ui.screens.AddMountSheet(

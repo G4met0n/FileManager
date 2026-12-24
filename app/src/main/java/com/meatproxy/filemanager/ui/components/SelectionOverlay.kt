@@ -85,15 +85,22 @@ fun HyperOsSelectionTopBar(
     val hazeState = LocalHazeState.current
     val bgColor = FmColors.Background
     val isGlass = material.effectiveStyle != VisualStyle.STANDARD
-    val shouldBlur = material.blurEnabledFor(GlassRole.TOP_BAR) && hazeState != null
     val topBarTint = material.topBarContainerColor
     val bottomEdgeColor = material.borderBottomEdge
+    val shouldBlur = material.blurEnabledFor(GlassRole.TOP_BAR) &&
+        hazeState != null &&
+        topBarTint != Color.Unspecified
+    val resolvedTopBarTint = if (!shouldBlur && isGlass && topBarTint != Color.Unspecified) {
+        topBarTint.copy(alpha = topBarTint.alpha.coerceAtLeast(0.88f))
+    } else {
+        topBarTint
+    }
 
-    val hazeStyle = remember(shouldBlur, topBarTint, material.blurRadius, material.noiseFactor) {
+    val hazeStyle = remember(shouldBlur, resolvedTopBarTint, material.blurRadius, material.noiseFactor) {
         if (!shouldBlur) null
         else HazeStyle(
-            backgroundColor = topBarTint,
-            tint = HazeTint(color = topBarTint),
+            backgroundColor = resolvedTopBarTint,
+            tint = HazeTint(color = resolvedTopBarTint),
             blurRadius = material.blurRadius,
             noiseFactor = material.noiseFactor
         )
@@ -113,7 +120,7 @@ fun HyperOsSelectionTopBar(
                         if (hazeState != null && hazeStyle != null) {
                             m.hazeChild(state = hazeState, style = hazeStyle)
                         } else {
-                            m.background(topBarTint)
+                            m.background(resolvedTopBarTint)
                         }
                     }
                     .drawBehind {
