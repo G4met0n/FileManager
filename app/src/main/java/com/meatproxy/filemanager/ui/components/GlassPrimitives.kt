@@ -95,25 +95,29 @@ fun FmGlassSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val material = FmMaterial.current
-    val hazeState = if (enableBackdropBlur) LocalHazeState.current else null
+    val liquidBackdrop = if (enableBackdropBlur) LocalLiquidBackdrop.current else null
+    val hazeState = if (enableBackdropBlur && liquidBackdrop == null) LocalHazeState.current else null
     val isDark = material.isDark
     val effectiveStyle = material.effectiveStyle
+    val isLiquid = effectiveStyle == VisualStyle.LIQUID_GLASS
+    val isFrosted = effectiveStyle == VisualStyle.FROSTED_GLASS
 
     val rawColor = containerColorOverride ?: material.containerColorFor(role)
-    val shouldBlur = enableBackdropBlur &&
+    val hasLiveBackdrop = enableBackdropBlur &&
         material.blurEnabledFor(role) &&
-        hazeState != null &&
+        (liquidBackdrop != null || hazeState != null) &&
         rawColor != Color.Unspecified
-    val baseColor = if (!shouldBlur && effectiveStyle != VisualStyle.STANDARD && rawColor != Color.Unspecified) {
+    val baseColor = if (!hasLiveBackdrop && effectiveStyle != VisualStyle.STANDARD && rawColor != Color.Unspecified) {
         // When live backdrop blur is not active (e.g. inside NavHost or separate Dialog window),
         // keep a crisp translucent glass fill with guaranteed text contrast.
-        rawColor.copy(alpha = rawColor.alpha.coerceAtLeast(0.88f))
+        rawColor.copy(alpha = rawColor.alpha.coerceAtLeast(0.86f))
     } else {
         rawColor
     }
     val resolvedShadow = shadowElevation ?: when {
         effectiveStyle == VisualStyle.STANDARD && isDark -> if (role == GlassRole.POPUP_AND_DIALOG) 4.dp else 0.dp
-        isDark -> 6.dp
+        isLiquid -> if (isDark) 12.dp else 14.dp
+        isDark -> 8.dp
         else -> 10.dp
     }
 
@@ -144,8 +148,8 @@ fun FmGlassSurface(
         }
     }
 
-    val hazeStyle = remember(shouldBlur, baseColor, material.blurRadius, material.noiseFactor) {
-        if (!shouldBlur) null
+    val hazeStyle = remember(hasLiveBackdrop, hazeState, baseColor, material.blurRadius, material.noiseFactor) {
+        if (!hasLiveBackdrop || hazeState == null) null
         else HazeStyle(
             backgroundColor = baseColor,
             tint = HazeTint(color = baseColor),
@@ -157,26 +161,36 @@ fun FmGlassSurface(
     val surfaceModifier = modifier
         .clip(shape)
         .let { m ->
-            if (hazeState != null && hazeStyle != null) {
+            if (hasLiveBackdrop && liquidBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                m
+                    .liquidGlassBackdrop(
+                        backdropState = liquidBackdrop,
+                        shape = shape,
+                        blurRadius = material.blurRadius,
+                        saturation = if (isLiquid) 1.5f else 1.2f,
+                        enableLensRefraction = isLiquid && material.useAgslRefraction,
+                        refractionHeight = 16.dp,
+                        refractionAmount = 20.dp,
+                        chromaticAberration = isLiquid,
+                        depthEffect = isLiquid
+                    )
+                    .background(baseColor)
+            } else if (hazeState != null && hazeStyle != null) {
                 m.hazeChild(state = hazeState, style = hazeStyle)
             } else {
                 m.background(baseColor)
             }
         }
         .let { m ->
-            if (material.useSpecularSheen) {
-                if (reactiveSheen) {
-                    m.pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            touchPos = down.position
-                            isTouching = true
-                            waitForUpOrCancellation(pass = PointerEventPass.Initial)
-                            isTouching = false
-                        }
+            if (material.useSpecularSheen && reactiveSheen) {
+                m.pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        touchPos = down.position
+                        isTouching = true
+                        waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                        isTouching = false
                     }
-                } else {
-                    m
                 }
             } else {
                 m
@@ -191,8 +205,7 @@ fun FmGlassSurface(
                     touchOffset = touchPos,
                     touchAlpha = if (isTouching && reactiveSheen) 1f else 0f
                 )
-            } else if (effectiveStyle == VisualStyle.FROSTED_GLASS && role != GlassRole.CARD) {
-                // Subtle frosted top specular sheen
+            } else if (isFrosted && role != GlassRole.CARD) {
                 m.drawWithCache {
                     val topHighlight = Brush.verticalGradient(
                         colors = listOf(material.innerGlowColor, Color.Transparent),
@@ -209,8 +222,24 @@ fun FmGlassSurface(
             }
         }
         .let { m ->
-            if (borderBrush != null) {
-                val width = if (effectiveStyle == VisualStyle.LIQUID_GLASS && role != GlassRole.CARD) 1.dp else 0.85.dp
+            if (isLiquid && material.useAgslRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                // Crisp 45-degree AGSL SDF directional specular bevel (Kyant0/AndroidLiquidGlass style)
+                m
+                    .border(
+                        width = 0.65.dp,
+                        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.55f),
+                        shape = shape
+                    )
+                    .liquidGlassRimHighlight(
+                        shape = shape,
+                        color = if (isDark) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.92f),
+                        strokeWidth = 1.35.dp,
+                        angleDegrees = 45f,
+                        falloff = 1.2f,
+                        additiveBlend = isDark
+                    )
+            } else if (borderBrush != null) {
+                val width = if (isLiquid && role != GlassRole.CARD) 1.dp else 0.85.dp
                 m.border(width = width, brush = borderBrush, shape = shape)
             } else {
                 m
@@ -293,27 +322,11 @@ fun FmCardContainer(
     cornerRadius: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val material = FmMaterial.current
     val shape = RoundedCornerShape(cornerRadius)
-    val hasBorder = material.effectiveStyle != VisualStyle.STANDARD
-
     Column(
         modifier = modifier
             .clip(shape)
-            .background(material.cardContainerColor)
-            .let { m ->
-                if (hasBorder) {
-                    m.border(
-                        width = 0.75.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(material.cardBorderTop, material.cardBorderBottom)
-                        ),
-                        shape = shape
-                    )
-                } else {
-                    m
-                }
-            },
+            .background(FmColors.SurfaceCard),
         content = content
     )
 }

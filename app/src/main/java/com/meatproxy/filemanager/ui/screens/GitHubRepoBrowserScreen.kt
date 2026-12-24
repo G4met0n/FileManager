@@ -131,8 +131,8 @@ fun GitHubRepoBrowserScreen(
         )
     }
 
-    BackHandler {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex) else onBack()
+    BackHandler(enabled = stack.size > 1) {
+        stack.removeAt(stack.lastIndex)
     }
 
     val collapseFractionProvider: () -> Float = {

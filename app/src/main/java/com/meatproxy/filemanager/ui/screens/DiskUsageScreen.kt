@@ -113,12 +113,8 @@ fun DiskUsageScreen(
 
     LaunchedEffect(rootPath) { runScan() }
 
-    BackHandler {
-        if (nodeStack.size > 1) {
-            nodeStack.removeAt(nodeStack.lastIndex)
-        } else {
-            onBack()
-        }
+    BackHandler(enabled = nodeStack.size > 1) {
+        nodeStack.removeAt(nodeStack.lastIndex)
     }
 
     val currentNode = nodeStack.lastOrNull()

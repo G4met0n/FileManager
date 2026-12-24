@@ -137,11 +137,10 @@ fun GoogleDriveBrowserScreen(
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = activePopup != ActivePopup.NONE || stack.size > 1) {
         when {
             activePopup != ActivePopup.NONE -> activePopup = ActivePopup.NONE
             stack.size > 1 -> stack.removeAt(stack.lastIndex)
-            else -> onBack()
         }
     }
 

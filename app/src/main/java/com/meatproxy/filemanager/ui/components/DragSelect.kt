@@ -122,9 +122,11 @@ fun Modifier.dragSelectContainer(
     listState: LazyListState,
     orderedPaths: List<String>,
     selectedPaths: Set<String>,
-    onReplaceSelection: (Set<String>) -> Unit
+    onReplaceSelection: (Set<String>) -> Unit,
+    orderedPathsProvider: (() -> List<String>)? = null
 ): Modifier = composed {
     val latestOrderedPaths by rememberUpdatedState(orderedPaths)
+    val latestOrderedPathsProvider by rememberUpdatedState(orderedPathsProvider)
     val latestSelectedPaths by rememberUpdatedState(selectedPaths)
     val latestOnReplace by rememberUpdatedState(onReplaceSelection)
     val haptic = LocalHapticFeedback.current
@@ -165,13 +167,21 @@ fun Modifier.dragSelectContainer(
 
                 val wasSelectionMode = latestSelectedPaths.isNotEmpty()
                 var dragActivated = false
+                var activeOrderedPaths: List<String> = emptyList()
                 var initialSelection: Set<String> = emptySet()
                 var anchorIndex = -1
                 var targetSelect = true
                 var lastHoverIndex = -1
 
+                fun resolvePaths(): List<String> {
+                    if (activeOrderedPaths.isNotEmpty()) return activeOrderedPaths
+                    val resolved = latestOrderedPathsProvider?.invoke() ?: latestOrderedPaths
+                    activeOrderedPaths = resolved
+                    return resolved
+                }
+
                 fun applyRangeAt(rootPos: Offset) {
-                    val paths = latestOrderedPaths
+                    val paths = resolvePaths()
                     if (paths.isEmpty() || anchorIndex !in paths.indices) return
                     val hitPath = state.hitTest(rootPos) ?: return
                     val hitIdx = paths.indexOf(hitPath)
@@ -190,7 +200,7 @@ fun Modifier.dragSelectContainer(
                 }
 
                 fun activateDrag(currentRootPos: Offset) {
-                    val paths = latestOrderedPaths
+                    val paths = resolvePaths()
                     val idx = paths.indexOf(anchorPath)
                     if (idx < 0) return
                     dragActivated = true
@@ -250,6 +260,7 @@ fun Modifier.dragSelectContainer(
                             // Long-press timeout elapsed while finger held still -> activate drag-select!
                             val currentRootPos = state.containerBounds.topLeft + lastPos
                             activateDrag(currentRootPos)
+                            if (!dragActivated) break
                             updateEdgeScroll(lastPos.y)
                             continue
                         }

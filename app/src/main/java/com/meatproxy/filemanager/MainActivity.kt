@@ -53,8 +53,11 @@ import com.meatproxy.filemanager.ui.components.ConfirmActionDialog
 import com.meatproxy.filemanager.ui.components.FileDetailsDialog
 import com.meatproxy.filemanager.ui.components.FloatingBottomNavigation
 import com.meatproxy.filemanager.ui.components.FloatingSelectionOverlay
+import com.meatproxy.filemanager.ui.components.LiquidBackdropState
+import com.meatproxy.filemanager.ui.components.LocalLiquidBackdrop
 import com.meatproxy.filemanager.ui.components.MainTab
 import com.meatproxy.filemanager.ui.components.TextInputModalDialog
+import com.meatproxy.filemanager.ui.components.liquidBackdropSource
 import com.meatproxy.filemanager.ui.motion.FmMotion
 import com.meatproxy.filemanager.ui.motion.InteractiveBackContainer
 import com.meatproxy.filemanager.ui.motion.LocalNavAnimatedVisibilityScope
@@ -318,8 +321,29 @@ private fun FileManagerRoot(
     }
 
     val reducedMotion = FmMotion.isReducedMotion
-    val useRootHaze = com.meatproxy.filemanager.ui.theme.FmMaterial.current.useBackdropBlur
-    val rootHazeState = remember { HazeState() }
+    val useRootBlur = com.meatproxy.filemanager.ui.theme.FmMaterial.current.useBackdropBlur
+    val liquidBackdropState = remember { LiquidBackdropState() }
+    val tabSlideSpec = remember {
+        androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+            dampingRatio = 0.92f,
+            stiffness = 560f,
+            visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1)
+        )
+    }
+
+    val popOffsetSpec = remember {
+        androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+            dampingRatio = 0.96f,
+            stiffness = 260f,
+            visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1)
+        )
+    }
+    val popScaleSpec = remember {
+        androidx.compose.animation.core.spring<Float>(
+            dampingRatio = 0.96f,
+            stiffness = 260f
+        )
+    }
 
     @Suppress("EXPERIMENTAL_API_USAGE")
     SharedTransitionLayout {
@@ -336,7 +360,7 @@ private fun FileManagerRoot(
                     startDestination = Routes.RECENT,
                     modifier = Modifier
                         .fillMaxSize()
-                        .let { m -> if (useRootHaze) m.haze(state = rootHazeState) else m },
+                        .liquidBackdropSource(state = liquidBackdropState, enabled = useRootBlur),
                     enterTransition = {
                         if (reducedMotion) {
                             fadeIn(FmMotion.fadeSpec(90, true))
@@ -352,10 +376,10 @@ private fun FileManagerRoot(
                             fadeOut(FmMotion.fadeSpec(90, true))
                         } else {
                             slideOutHorizontally(
-                                targetOffsetX = { -(it * 0.20f).toInt() },
+                                targetOffsetX = { -(it * 0.14f).toInt() },
                                 animationSpec = FmMotion.Springs.ScreenPushOffset
                             ) + scaleOut(
-                                targetScale = 0.95f,
+                                targetScale = 0.965f,
                                 animationSpec = FmMotion.Springs.ScreenPush
                             ) + fadeOut(FmMotion.fadeSpec(180, false))
                         }
@@ -365,12 +389,12 @@ private fun FileManagerRoot(
                             fadeIn(FmMotion.fadeSpec(90, true))
                         } else {
                             slideInHorizontally(
-                                initialOffsetX = { -(it * 0.20f).toInt() },
-                                animationSpec = FmMotion.Springs.ScreenPushOffset
+                                initialOffsetX = { -(it * 0.14f).toInt() },
+                                animationSpec = popOffsetSpec
                             ) + scaleIn(
-                                initialScale = 0.95f,
-                                animationSpec = FmMotion.Springs.ScreenPush
-                            ) + fadeIn(FmMotion.fadeSpec(160, false))
+                                initialScale = 0.965f,
+                                animationSpec = popScaleSpec
+                            ) + fadeIn(FmMotion.fadeSpec(220, false))
                         }
                     },
                     popExitTransition = {
@@ -379,8 +403,8 @@ private fun FileManagerRoot(
                         } else {
                             slideOutHorizontally(
                                 targetOffsetX = { it },
-                                animationSpec = FmMotion.Springs.ScreenPushOffset
-                            ) + fadeOut(FmMotion.fadeSpec(160, false))
+                                animationSpec = popOffsetSpec
+                            ) + fadeOut(FmMotion.fadeSpec(220, false))
                         }
                     }
                 ) {
@@ -392,10 +416,10 @@ private fun FileManagerRoot(
                             } else if (initialState.destination.route == Routes.BROWSE) {
                                 slideInHorizontally(
                                     initialOffsetX = { -it },
-                                    animationSpec = FmMotion.Springs.ScreenPushOffset
-                                ) + fadeIn(FmMotion.fadeSpec(160, false))
+                                    animationSpec = tabSlideSpec
+                                ) + fadeIn(FmMotion.fadeSpec(120, false))
                             } else {
-                                fadeIn(FmMotion.fadeSpec(160, false))
+                                fadeIn(FmMotion.fadeSpec(140, false))
                             }
                         },
                         exitTransition = {
@@ -404,8 +428,8 @@ private fun FileManagerRoot(
                             } else if (targetState.destination.route == Routes.BROWSE) {
                                 slideOutHorizontally(
                                     targetOffsetX = { -it },
-                                    animationSpec = FmMotion.Springs.ScreenPushOffset
-                                ) + fadeOut(FmMotion.fadeSpec(150, false))
+                                    animationSpec = tabSlideSpec
+                                ) + fadeOut(FmMotion.fadeSpec(120, false))
                             } else {
                                 slideOutHorizontally(
                                     targetOffsetX = { -(it * 0.20f).toInt() },
@@ -414,6 +438,39 @@ private fun FileManagerRoot(
                                     targetScale = 0.95f,
                                     animationSpec = FmMotion.Springs.ScreenPush
                                 ) + fadeOut(FmMotion.fadeSpec(180, false))
+                            }
+                        },
+                        popEnterTransition = {
+                            if (reducedMotion) {
+                                fadeIn(FmMotion.fadeSpec(90, true))
+                            } else if (initialState.destination.route == Routes.BROWSE) {
+                                slideInHorizontally(
+                                    initialOffsetX = { -it },
+                                    animationSpec = tabSlideSpec
+                                ) + fadeIn(FmMotion.fadeSpec(120, false))
+                            } else {
+                                slideInHorizontally(
+                                    initialOffsetX = { -(it * 0.14f).toInt() },
+                                    animationSpec = popOffsetSpec
+                                ) + scaleIn(
+                                    initialScale = 0.965f,
+                                    animationSpec = popScaleSpec
+                                ) + fadeIn(FmMotion.fadeSpec(220, false))
+                            }
+                        },
+                        popExitTransition = {
+                            if (reducedMotion) {
+                                fadeOut(FmMotion.fadeSpec(90, true))
+                            } else if (targetState.destination.route == Routes.BROWSE) {
+                                slideOutHorizontally(
+                                    targetOffsetX = { -it },
+                                    animationSpec = tabSlideSpec
+                                ) + fadeOut(FmMotion.fadeSpec(120, false))
+                            } else {
+                                slideOutHorizontally(
+                                    targetOffsetX = { it },
+                                    animationSpec = FmMotion.Springs.ScreenPushOffset
+                                ) + fadeOut(FmMotion.fadeSpec(160, false))
                             }
                         }
                     ) {
@@ -461,10 +518,10 @@ private fun FileManagerRoot(
                             } else if (initialState.destination.route == Routes.RECENT) {
                                 slideInHorizontally(
                                     initialOffsetX = { it },
-                                    animationSpec = FmMotion.Springs.ScreenPushOffset
-                                ) + fadeIn(FmMotion.fadeSpec(160, false))
+                                    animationSpec = tabSlideSpec
+                                ) + fadeIn(FmMotion.fadeSpec(120, false))
                             } else {
-                                fadeIn(FmMotion.fadeSpec(160, false))
+                                fadeIn(FmMotion.fadeSpec(140, false))
                             }
                         },
                         exitTransition = {
@@ -473,8 +530,8 @@ private fun FileManagerRoot(
                             } else if (targetState.destination.route == Routes.RECENT) {
                                 slideOutHorizontally(
                                     targetOffsetX = { it },
-                                    animationSpec = FmMotion.Springs.ScreenPushOffset
-                                ) + fadeOut(FmMotion.fadeSpec(150, false))
+                                    animationSpec = tabSlideSpec
+                                ) + fadeOut(FmMotion.fadeSpec(120, false))
                             } else {
                                 slideOutHorizontally(
                                     targetOffsetX = { -(it * 0.20f).toInt() },
@@ -483,6 +540,39 @@ private fun FileManagerRoot(
                                     targetScale = 0.95f,
                                     animationSpec = FmMotion.Springs.ScreenPush
                                 ) + fadeOut(FmMotion.fadeSpec(180, false))
+                            }
+                        },
+                        popEnterTransition = {
+                            if (reducedMotion) {
+                                fadeIn(FmMotion.fadeSpec(90, true))
+                            } else if (initialState.destination.route == Routes.RECENT) {
+                                slideInHorizontally(
+                                    initialOffsetX = { it },
+                                    animationSpec = tabSlideSpec
+                                ) + fadeIn(FmMotion.fadeSpec(120, false))
+                            } else {
+                                slideInHorizontally(
+                                    initialOffsetX = { -(it * 0.14f).toInt() },
+                                    animationSpec = popOffsetSpec
+                                ) + scaleIn(
+                                    initialScale = 0.965f,
+                                    animationSpec = popScaleSpec
+                                ) + fadeIn(FmMotion.fadeSpec(220, false))
+                            }
+                        },
+                        popExitTransition = {
+                            if (reducedMotion) {
+                                fadeOut(FmMotion.fadeSpec(90, true))
+                            } else if (targetState.destination.route == Routes.RECENT) {
+                                slideOutHorizontally(
+                                    targetOffsetX = { it },
+                                    animationSpec = tabSlideSpec
+                                ) + fadeOut(FmMotion.fadeSpec(120, false))
+                            } else {
+                                slideOutHorizontally(
+                                    targetOffsetX = { it },
+                                    animationSpec = FmMotion.Springs.ScreenPushOffset
+                                ) + fadeOut(FmMotion.fadeSpec(160, false))
                             }
                         }
                     ) {
@@ -858,30 +948,28 @@ private fun FileManagerRoot(
                 val googleDriveAccounts by viewModel.googleDriveAccounts.collectAsStateWithLifecycle()
                 val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
                 val shizukuUid by viewModel.shizukuUid.collectAsStateWithLifecycle()
-                InteractiveBackContainer(onBack = { navController.popBackStack() }) {
-                    SettingsScreen(
-                        themeMode = themeMode,
-                        visualStyle = visualStyle,
-                        performanceMode = performanceMode,
-                        settings = displaySettings,
-                        connectedMountsCount = savedMounts.size + googleDriveAccounts.size,
-                        shizukuStatus = shizukuStatus,
-                        shizukuUid = shizukuUid,
-                        onThemeModeChange = { viewModel.setThemeMode(it) },
-                        onVisualStyleChange = { viewModel.setVisualStyle(it) },
-                        onPerformanceModeChange = { viewModel.setPerformanceMode(it) },
-                        onHideSystemAndAppFilesChange = { viewModel.setHideSystemAndAppFiles(it) },
-                        onHideAlbumsAndScreenshotsChange = { viewModel.setHideAlbumsAndScreenshots(it) },
-                        onShowHiddenFilesChange = { viewModel.setShowHiddenFiles(it) },
-                        onAddMount = { showAddMountSheet = true },
-                        onAddAppFolder = {
-                            pendingSafProvider = null
-                            openSafTreeLauncher.launch(null)
-                        },
-                        onRequestShizuku = { viewModel.requestShizukuPermission() },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
+                SettingsScreen(
+                    themeMode = themeMode,
+                    visualStyle = visualStyle,
+                    performanceMode = performanceMode,
+                    settings = displaySettings,
+                    connectedMountsCount = savedMounts.size + googleDriveAccounts.size,
+                    shizukuStatus = shizukuStatus,
+                    shizukuUid = shizukuUid,
+                    onThemeModeChange = { viewModel.setThemeMode(it) },
+                    onVisualStyleChange = { viewModel.setVisualStyle(it) },
+                    onPerformanceModeChange = { viewModel.setPerformanceMode(it) },
+                    onHideSystemAndAppFilesChange = { viewModel.setHideSystemAndAppFiles(it) },
+                    onHideAlbumsAndScreenshotsChange = { viewModel.setHideAlbumsAndScreenshots(it) },
+                    onShowHiddenFilesChange = { viewModel.setShowHiddenFiles(it) },
+                    onAddMount = { showAddMountSheet = true },
+                    onAddAppFolder = {
+                        pendingSafProvider = null
+                        openSafTreeLauncher.launch(null)
+                    },
+                    onRequestShizuku = { viewModel.requestShizukuPermission() },
+                    onBack = { navController.popBackStack() }
+                )
             }
 
             composable(route = Routes.RECENTLY_DELETED) {
@@ -1066,10 +1154,10 @@ private fun FileManagerRoot(
         }
 
         val showSelectionOverlay = selectedPaths.isNotEmpty() && currentRoute != Routes.RECENTLY_DELETED
-        // Only direct siblings of NavHost receive rootHazeState so Modifier.hazeChild
-        // is guaranteed never to be a descendant of Modifier.haze(rootHazeState).
+        // Only direct siblings of NavHost receive liquidBackdropState so backdrop sampling
+        // is guaranteed never to be recursive.
         CompositionLocalProvider(
-            LocalHazeState provides if (useRootHaze) rootHazeState else null
+            com.meatproxy.filemanager.ui.components.LocalLiquidBackdrop provides if (useRootBlur) liquidBackdropState else null
         ) {
             FloatingBottomNavigation(
                 visible = showBottomBar,

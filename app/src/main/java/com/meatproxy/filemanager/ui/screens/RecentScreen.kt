@@ -103,8 +103,10 @@ fun RecentScreen(
 
     val isSelectionMode = selectedPaths.isNotEmpty()
     val isSourceMode = groupBy == RecentGroupBy.FILE_SOURCE
-    val allVisiblePaths = remember(groups) { groups.flatMap { g -> g.items.map { it.path } } }
-    val allSelected = allVisiblePaths.isNotEmpty() && allVisiblePaths.all { it in selectedPaths }
+    val allVisiblePaths = remember(groups, isSelectionMode) {
+        if (isSelectionMode) groups.flatMap { g -> g.items.map { it.path } } else emptyList()
+    }
+    val allSelected = isSelectionMode && allVisiblePaths.isNotEmpty() && allVisiblePaths.all { it in selectedPaths }
     val selectionTitle = if (selectedPaths.size == 1) "1 item selected" else "${selectedPaths.size} items selected"
 
     Box(
@@ -190,7 +192,8 @@ fun RecentScreen(
                                     listState = listState,
                                     orderedPaths = allVisiblePaths,
                                     selectedPaths = selectedPaths,
-                                    onReplaceSelection = onReplaceSelection
+                                    onReplaceSelection = onReplaceSelection,
+                                    orderedPathsProvider = { groups.flatMap { g -> g.items.map { it.path } } }
                                 )
                         ) {
                             item(key = "large_title", contentType = "title") {
@@ -237,8 +240,9 @@ fun RecentScreen(
                                 var revealSlotCounter = 0
                                 groups.forEachIndexed { groupIndex, group ->
                                     val isExpanded = isSourceMode || collapsedGroups[group.id] != true
-                                    val groupPaths = group.items.map { it.path }
-                                    val isAllGroupSelected = groupPaths.isNotEmpty() && groupPaths.all { it in selectedPaths }
+                                    val isAllGroupSelected = isSelectionMode &&
+                                        group.items.isNotEmpty() &&
+                                        group.items.all { it.path in selectedPaths }
 
                                     item(key = "hdr_${group.id}", contentType = "header") {
                                         GroupHeaderRow(
@@ -251,6 +255,7 @@ fun RecentScreen(
                                             isSelectionMode = isSelectionMode,
                                             isAllGroupSelected = isAllGroupSelected,
                                             onToggleGroupSelectAll = {
+                                                val groupPaths = group.items.map { it.path }
                                                 if (isAllGroupSelected) onDeselectPaths(groupPaths)
                                                 else onSelectPaths(groupPaths)
                                             },

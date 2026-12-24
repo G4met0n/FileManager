@@ -271,14 +271,7 @@ fun ToolbarCircleButton(
     modifier: Modifier = Modifier,
     iconSizeDp: Int = 22
 ) {
-    val material = FmMaterial.current
-    val buttonBg = if (material.effectiveStyle == VisualStyle.STANDARD) {
-        FmColors.ToolbarButtonBg
-    } else {
-        material.chromeContainerColor
-    }
-    val rimColor = material.borderTopHighlight
-    val drawRim = material.effectiveStyle != VisualStyle.STANDARD
+    val buttonBg = FmColors.ToolbarButtonBg
 
     Box(
         modifier = modifier
@@ -288,12 +281,6 @@ fun ToolbarCircleButton(
                 val a = bgAlpha().coerceIn(0f, 1f)
                 if (a > 0.01f) {
                     drawCircle(color = buttonBg.copy(alpha = buttonBg.alpha * a))
-                    if (drawRim) {
-                        drawCircle(
-                            color = rimColor.copy(alpha = rimColor.alpha * a),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx())
-                        )
-                    }
                 }
             }
             .clickable(onClick = onClick),

@@ -185,7 +185,7 @@ fun HyperOsSelectionTopBar(
                         }
                 )
 
-                val buttonBg = if (isGlass) material.chromeContainerColor else FmColors.ToolbarButtonBg
+                val buttonBg = FmColors.ToolbarButtonBg
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)

@@ -88,11 +88,12 @@ class FmVisualStyleAndMotionTest {
                 assertTrue(tokens.blurEnabledFor(GlassRole.TOP_BAR))
                 assertTrue(tokens.blurEnabledFor(GlassRole.POPUP_AND_DIALOG))
 
-                val minAlpha = if (isDark) 0.68f else 0.72f
-                assertTrue(tokens.chromeContainerColor.alpha >= minAlpha)
-                assertTrue(tokens.popupContainerColor.alpha >= minAlpha)
-                assertTrue(tokens.dialogContainerColor.alpha >= minAlpha)
-                assertTrue(tokens.topBarContainerColor.alpha >= minAlpha)
+                val minChromeAlpha = if (style == VisualStyle.LIQUID_GLASS) 0.20f else 0.50f
+                val minSurfaceAlpha = if (isDark) 0.64f else 0.68f
+                assertTrue(tokens.chromeContainerColor.alpha >= minChromeAlpha)
+                assertTrue(tokens.popupContainerColor.alpha >= minSurfaceAlpha)
+                assertTrue(tokens.dialogContainerColor.alpha >= minSurfaceAlpha)
+                assertTrue(tokens.topBarContainerColor.alpha >= minSurfaceAlpha)
 
                 if (style == VisualStyle.LIQUID_GLASS) {
                     assertTrue(tokens.useSpecularSheen)

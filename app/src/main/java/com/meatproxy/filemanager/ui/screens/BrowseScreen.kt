@@ -452,23 +452,13 @@ private fun CategoryTile(
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val material = FmMaterial.current
     val shape = RoundedCornerShape(18.dp)
     Row(
         modifier = modifier
             .pressScale(interactionSource, pressedScale = 0.96f)
             .height(60.dp)
             .clip(shape)
-            .background(material.cardContainerColor)
-            .let { m ->
-                if (material.effectiveStyle != VisualStyle.STANDARD) {
-                    m.border(
-                        width = 0.75.dp,
-                        brush = Brush.verticalGradient(listOf(material.cardBorderTop, material.cardBorderBottom)),
-                        shape = shape
-                    )
-                } else m
-            }
+            .background(FmColors.SurfaceCard)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
