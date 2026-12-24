@@ -6,7 +6,8 @@ A fast, offline-first, HyperOS-inspired Android file manager built with **Kotlin
 
 ## Download
 
-Grab the latest ready-to-install APK from the **[Releases](../../releases)** page (`FileManager-v1.1.0-release.apk`).
+- **Direct APK Download:** [FileManager-v1.1.0-release.apk](https://github.com/G4met0n/FileManager/raw/main/releases/FileManager-v1.1.0-release.apk) (6.8 MB)
+- **All Releases:** [GitHub Releases](https://github.com/G4met0n/FileManager/releases)
 
 > **Requirements:** Android 8.0 (API 26) or higher.  
 > **Privacy:** 100% offline-first with zero analytics, zero tracking, and zero embedded secrets. All saved credentials (SMB/SFTP/FTP passwords, OneDrive tokens, Google Drive refresh tokens, GitHub PATs) are encrypted on-device using **Android Keystore (AES-256-GCM)**.
